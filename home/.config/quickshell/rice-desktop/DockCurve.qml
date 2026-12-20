@@ -18,7 +18,8 @@ Canvas {
         ctx.reset()
         const vertical = edge === "left" || edge === "right"
         const w = vertical ? height : width
-        const h = (vertical ? width : height) - inset
+        const depth = vertical ? width : height
+        const h = depth - Math.min(inset, depth / 3)
         if (w <= 0 || h <= 0) return
         if (edge === "top") { ctx.translate(0,height); ctx.scale(1,-1) }
         if (edge === "left") { ctx.translate(width,0); ctx.rotate(Math.PI/2) }
@@ -32,6 +33,9 @@ Canvas {
         ctx.lineTo(w-s-r,0)
         ctx.bezierCurveTo(w-s-r*.5,0,w-s-5,4,w-s,h*.39)
         ctx.bezierCurveTo(w-s*.79,h*.64,w-s*.76,h,w,h)
+        // Keep the shoulders tangent to the frame, then cover the seam to the physical edge.
+        ctx.lineTo(w,depth)
+        ctx.lineTo(0,depth)
         ctx.closePath()
         ctx.fillStyle=fill
         ctx.fill()

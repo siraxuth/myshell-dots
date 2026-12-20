@@ -52,8 +52,6 @@ Item {
     Grid {
         id: group
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: wing.vert ? 0 : wing.dock.edge === "top" ? wing.dock.seam/2 : -wing.dock.seam/2
-        anchors.horizontalCenterOffset: !wing.vert ? 0 : wing.dock.edge === "left" ? wing.dock.seam/2 : -wing.dock.seam/2
         columns: wing.vert ? 1 : 16
         spacing: 2
         horizontalItemAlignment: Grid.AlignHCenter

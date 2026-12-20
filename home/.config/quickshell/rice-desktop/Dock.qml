@@ -244,8 +244,6 @@ PanelWindow {
         Grid {
             id: row
             anchors.centerIn: parent
-            anchors.horizontalCenterOffset: !dock.vert ? 0 : (dock.edge === "left" ? 1 : -1)*dock.seam/2
-            anchors.verticalCenterOffset: dock.vert ? 0 : (dock.edge === "top" ? 1 : -1)*dock.seam/2
             columns: dock.vert ? 1 : 9
             spacing: 8
             horizontalItemAlignment: Grid.AlignHCenter
