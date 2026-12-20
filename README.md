@@ -4,7 +4,7 @@
 
 A desktop shell for **Hyprland on Arch Linux and CachyOS**. Give each monitor its own layout, switch windows without leaving the screen, and keep everyday controls close to the pointer.
 
-[Install](#install) · [Try the layout demo](docs/showcase.html) · [Keyboard shortcuts](#keyboard-shortcuts) · [Source and credits](#source-and-credits)
+[Install](#install) · [Explore layouts, emoji and clipboard](docs/showcase.html) · [Keyboard shortcuts](#keyboard-shortcuts) · [Source and credits](#source-and-credits)
 
 ## Two screens, two jobs
 
@@ -50,6 +50,10 @@ cd myshell-dots
 The installer builds the native modules and Rust helper before deploying. It backs up replaced files under `~/.local/state/vela/backups/`, keeps existing preferences under `~/.config/rice/`, and installs the shell, settings and tools under `~/.config/quickshell/` and `~/.local/`. Use a standard home path without spaces. Build with `JOBS=1 ./install.sh` on low-memory machines.
 
 ### Vela Picker
+
+![Vela Emoji and Clipboard interactive preview](docs/pickers.png)
+
+Open [the offline showcase](docs/showcase.html) in a browser and scroll to **One picker, two shortcuts**. Try searching for `ยิ้ม` or filtering clipboard samples by color. All examples are built in.
 
 One Rust/GTK4 process handles both floating panels. Search in Thai or English, pick a category and skin tone, or right-click an emoji to star it. **Keep open** copies each choice without changing focus. With it off, **Auto paste** sends Ctrl+V only if the original window regains focus. Shift+Enter copies only. Escape or the same shortcut closes the panel. Use arrows, scrolling or Page Up/Down to browse.
 
