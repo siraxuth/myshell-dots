@@ -1,0 +1,15 @@
+#!/usr/bin/python3
+from pathlib import Path
+import sys,os,subprocess
+h=Path.home();state=h/'.local/state/rice/ported-ui/wallpaper/path.txt'
+if len(sys.argv)==1 or sys.argv[1]=='get':
+ print(state.read_text().strip() if state.exists() else '');raise SystemExit()
+if sys.argv[1]=='random':
+ subprocess.run(['qs','ipc','-p',str(h/'.config/quickshell/rice-desktop'),'call','wallpaper','randomWallpaper'],check=True);raise SystemExit()
+if sys.argv[1]!='set' or len(sys.argv)!=3:raise SystemExit('Use shadow-wallpaper get|set PATH')
+p=Path(sys.argv[2]).expanduser().resolve()
+if not p.is_file():raise SystemExit('Wallpaper does not exist')
+if p.suffix.lower() not in {'.png','.jpg','.jpeg','.webp','.gif','.bmp','.mp4','.mkv','.webm','.avi','.mov'}:raise SystemExit('Unsupported wallpaper file')
+for target in [state,h/'.cache/hyprquickpaper-current']:
+ target.parent.mkdir(parents=True,exist_ok=True);tmp=target.with_name(target.name+'.tmp');tmp.write_text(str(p));os.replace(tmp,target)
+print(p)

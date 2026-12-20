@@ -1,0 +1,14 @@
+#!/usr/bin/python3
+import sys,subprocess
+from pathlib import Path
+args=sys.argv[1:];tool=str(Path.home()/'.local/bin/shadow-recorder')
+mode='region' if '-r' in args else 'full';geo=''
+monitor=''
+if '--monitor' in args:
+ i=args.index('--monitor')
+ if i+1<len(args):monitor=args[i+1]
+if '-r' in args:
+ i=args.index('-r')
+ if i+1<len(args) and not args[i+1].startswith('-'):geo=args[i+1]
+sound='on' if '-s' in args else 'off'
+subprocess.run([tool,'start',mode,geo,monitor,sound],check=True)

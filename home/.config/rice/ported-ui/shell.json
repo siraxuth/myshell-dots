@@ -1,0 +1,166 @@
+{
+  "appearance": {
+    "anim": {
+      "durations": {
+        "scale": 1.0324417212701615
+      }
+    },
+    "transparency": {
+      "base": 0.7026398689516129,
+      "enabled": true,
+      "layers": 0.49759954637096776
+    }
+  },
+  "background": {
+    "desktopClock": {
+      "background": {
+        "enabled": false
+      },
+      "enabled": false,
+      "invertColors": false,
+      "position": "middle-right",
+      "shadow": {
+        "blur": 0.6736514945652174,
+        "enabled": false,
+        "opacity": 0.49545516304347825
+      }
+    },
+    "enabled": true,
+    "visualiser": {
+      "autoHide": true,
+      "blur": false,
+      "enabled": false,
+      "rounding": 1,
+      "spacing": 0.9757497479838709
+    },
+    "wallpaperEnabled": true
+  },
+  "bar": {
+    "activeWindow": {
+      "compact": true,
+      "inverted": false
+    },
+    "clock": {
+      "background": true,
+      "showDate": true,
+      "showIcon": true
+    },
+    "entries": [
+      {
+        "enabled": true,
+        "id": "logo"
+      },
+      {
+        "enabled": true,
+        "id": "workspaces"
+      },
+      {
+        "enabled": true,
+        "id": "spacer"
+      },
+      {
+        "enabled": false,
+        "id": "activeWindow"
+      },
+      {
+        "enabled": true,
+        "id": "spacer"
+      },
+      {
+        "enabled": true,
+        "id": "tray"
+      },
+      {
+        "enabled": true,
+        "id": "clock"
+      },
+      {
+        "enabled": true,
+        "id": "statusIcons"
+      },
+      {
+        "enabled": true,
+        "id": "power"
+      }
+    ],
+    "excludedScreens": [],
+    "persistent": true,
+    "scrollActions": {
+      "volume": true
+    },
+    "showOnHover": true,
+    "statusIcons": [
+      {
+        "enabled": true,
+        "id": "lockStatus"
+      },
+      {
+        "enabled": true,
+        "id": "audio"
+      },
+      {
+        "enabled": true,
+        "id": "microphone"
+      },
+      {
+        "enabled": true,
+        "id": "kbLayout"
+      },
+      {
+        "enabled": true,
+        "id": "network"
+      },
+      {
+        "enabled": true,
+        "id": "bluetooth"
+      },
+      {
+        "enabled": true,
+        "id": "battery"
+      }
+    ],
+    "tray": {
+      "background": true,
+      "compact": false,
+      "recolour": false
+    },
+    "workspaces": {
+      "activeIndicator": true,
+      "activeTrail": true,
+      "occupiedBg": true,
+      "perMonitor": true,
+      "showUnoccupied": false,
+      "showWindows": false,
+      "shown": 10
+    }
+  },
+  "border": {
+    "thickness": 12
+  },
+  "dashboard": {
+    "enabled": false,
+    "performance": {
+      "showGpu": true
+    },
+    "showClockSeconds": true,
+    "showOnHover": false
+  },
+  "launcher": {
+    "enabled": true,
+    "showOnHover": false,
+    "vimKeybinds": true
+  },
+  "notifs": {
+    "actionOnClick": false,
+    "openExpanded": false
+  },
+  "services": {
+    "clockFormat": "TwentyFourHour"
+  },
+  "utilities": {
+    "enabled": false,
+    "toasts": {
+      "fullscreen": "off"
+    }
+  }
+}

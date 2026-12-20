@@ -1,0 +1,2 @@
+Adapted from https://github.com/0-ss/MacShell (MIT, commit 18d9ceb). See LICENSE-MacShell.
+MacClockWidget.qml = ClockWidget.qml, MacPlayerWidget.qml = PlayerWidget.qml; other files unmodified.

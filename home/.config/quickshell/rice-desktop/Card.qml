@@ -1,0 +1,26 @@
+import QtQuick
+
+// The background of a desktop widget; its colors come from the widget's palette (WPal.qml).
+//   DarkShadow: frosted glass over your blurred wallpaper (or a plain dark card, or solid when blur is off / Light mode)
+//   Google:     a soft card tinted with your theme color, rounder corners
+//   Outline:    no fill, only a thin line; the text sits right on the wallpaper
+Rectangle {
+    property real k: 1     // 0 = no background, 1 = normal
+    property var pal: null
+    readonly property bool glass: Look.blur && !Look.flat
+    radius: pal ? pal.radius : 26
+    color: pal ? pal.cardColor : Qt.rgba(0.10, 0.10, 0.115, 0.46 * k)
+    border.width: pal ? pal.edgeWidth : 1
+    border.color: pal ? pal.edge : Qt.rgba(1, 1, 1, 0.10 * k)
+    // a soft light along the top edge of the glass
+    Rectangle {
+        visible: (pal ? pal.shine : parent.glass) && parent.k > 0.02
+        anchors.fill: parent
+        radius: parent.radius
+        opacity: 0.6 * parent.k
+        gradient: Gradient {
+            GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.07) }
+            GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.0) }
+        }
+    }
+}

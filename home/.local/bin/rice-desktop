@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
+export QML_IMPORT_PATH="$HOME/.local/share/shadow-shell/native/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+dir="$HOME/.config/quickshell/rice-desktop"
+unit=rice-desktop.service
+diagnostics() {
+    systemctl --user status "$unit" --no-pager >&2 || true
+    journalctl --user -u "$unit" -b -n 40 --no-pager >&2 || true
+}
+unit_active() { systemctl --user is-active --quiet "$unit"; }
+shell_ready() {
+    local reply
+    reply=$(timeout 2 qs ipc -p "$dir" call importedUi status 2>/dev/null) || return 1
+    # This qs build can exit zero even when the IPC function is missing.
+    # Require the actual status payload rather than just a successful connection.
+    printf '%s\n' "$reply" | /usr/bin/python3 -c '
+import json,sys
+try:
+    value=json.load(sys.stdin)
+    ok=isinstance(value,dict) and "wallpaper" in value and "bar" in value
+except (ValueError,TypeError):
+    ok=False
+sys.exit(0 if ok else 1)
+'
+}
+lock_ready() {
+    local reply
+    reply=$(timeout 2 qs ipc -p "$dir" call lock isLocked 2>/dev/null) || return 1
+    [[ $reply == true || $reply == false ]]
+}
+locked() { [[ $(timeout 2 qs ipc -p "$dir" call lock isLocked 2>/dev/null) == true ]]; }
+has_instances() {
+    local reply
+    reply=$(timeout 2 qs list -j -p "$dir" --log-rules 'quickshell.bare.info=false' 2>/dev/null) || return 2
+    [[ -n $reply ]] || return 1
+    printf '%s\n' "$reply" | /usr/bin/python3 -c '
+import json,sys
+try:
+    value=json.load(sys.stdin)
+    if not isinstance(value,list):
+        sys.exit(2)
+    ok=len(value)>0
+except (ValueError,TypeError):
+    sys.exit(2)
+sys.exit(0 if ok else 1)
+'
+}
+stop_instances() {
+    if locked; then echo 'Unlock rice before stopping or restarting its session lock.' >&2; return 1; fi
+    for ((n=0; n<60; n++)); do
+        if has_instances; then
+            :
+        else
+            local state=$?
+            [[ $state != 1 ]] || return 0
+            echo 'Cannot inspect rice instances; refusing to start a duplicate.' >&2
+            return "$state"
+        fi
+        timeout 3 qs kill -p "$dir" >/dev/null 2>&1 || true
+        sleep 0.1
+    done
+    echo 'The previous rice-desktop instance has not exited; refusing to start a duplicate.' >&2
+    return 1
+}
+case "${1:-}" in
+  run)
+    # Stay in the foreground so systemd observes exits and retains all diagnostics.
+    for ((n=0; n<150; n++)); do
+      [[ -n ${WAYLAND_DISPLAY:-} && -S "${XDG_RUNTIME_DIR:?}/${WAYLAND_DISPLAY}" ]] && break
+      sleep 0.1
+    done
+    [[ -n ${WAYLAND_DISPLAY:-} && -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]] || { echo 'Wayland socket not ready' >&2; exit 1; }
+    if [[ -x "$HOME/.local/bin/rice-ws-watch" ]]; then
+      "$HOME/.local/bin/rice-ws-watch" &
+    fi
+    exec /usr/bin/qs -n -p "$dir" --log-times --no-color
+    ;;
+  start|ensure)
+    if unit_active && shell_ready && lock_ready; then exit 0; fi
+    vars=()
+    for v in WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY XDG_SESSION_ID XDG_SESSION_TYPE XDG_CURRENT_DESKTOP QML_IMPORT_PATH; do
+      [[ ! -v $v ]] || vars+=("$v")
+    done
+    systemctl --user import-environment "${vars[@]}"
+    if ! unit_active; then
+      # A manually launched or shutting-down shell must not skip service startup.
+      stop_instances
+    fi
+    if [[ ${1} == start ]]; then
+      timeout 3 "$HOME/.local/bin/desktop-set" edit off >/dev/null 2>&1 || true
+    fi
+    # reset-failed only applies to units already loaded in the manager.
+    # A first start must reach start/LoadUnit even when there is nothing to reset.
+    systemctl --user reset-failed "$unit" 2>/dev/null || true
+    if ! systemctl --user start "$unit"; then
+      echo 'systemd could not start rice-desktop; recent diagnostics follow:' >&2
+      diagnostics
+      exit 1
+    fi
+    stable=0
+    for ((n=0; n<60; n++)); do
+      if unit_active && shell_ready && lock_ready; then
+        stable=$((stable + 1))
+        [[ $stable -lt 3 ]] || exit 0
+      else
+        stable=0
+      fi
+      sleep 0.15
+    done
+    echo 'rice-desktop is not ready under systemd; recent diagnostics follow:' >&2
+    diagnostics
+    exit 1
+    ;;
+  stop|restart)
+    if locked; then echo 'Unlock rice before stopping or restarting its session lock.' >&2; exit 1; fi
+    systemctl --user stop "$unit"
+    stop_instances
+    [[ ${1} != restart ]] || exec "$0" start
+    ;;
+  status)
+    if unit_active && shell_ready && lock_ready; then
+      echo running
+    elif shell_ready; then
+      echo 'unmanaged (shell responds, but the service or native lock is not ready)'
+      exit 1
+    else
+      echo stopped
+      exit 1
+    fi
+    ;;
+  *) echo 'usage: rice-desktop start|ensure|stop|restart|status|run' >&2; exit 2 ;;
+esac

@@ -1,0 +1,233 @@
+import Quickshell
+import Quickshell.Io
+import QtQuick
+import "Style.js" as Ui
+
+Item {
+    id: page
+    property var ctl
+    property var cs: ({ theme: "", size: 24, themes: [] })
+    property string pick: ""          // theme shown in the preview (hovered or current)
+
+    readonly property var current: {
+        const id = pick.length > 0 ? pick : cs.theme
+        const l = cs.themes || []
+        for (let i = 0; i < l.length; i++) if (l[i].id === id) return l[i]
+        return l.length > 0 ? l[0] : null
+    }
+    function img(t, role) { return t && t.preview && t.preview[role] ? "file://" + t.preview[role] : "" }
+    property var pendingArgs: []
+    function submit(args) {
+        if (applyProc.running) { pendingArgs = args; return }
+        applyProc.command = [Quickshell.env("HOME") + "/.local/bin/rice-cursor"].concat(args)
+        page.ctl.status = "Applying cursor..."
+        applyProc.running = true
+    }
+    function apply(id) { submit(["set", id]) }
+    Process {
+        id: applyProc
+        property string error: ""
+        stderr: StdioCollector { onStreamFinished: applyProc.error = text.trim() }
+        onExited: code => {
+            page.ctl.status = code === 0 ? "Cursor applied" : (error || "Could not apply cursor")
+            error = ""
+            if (page.pendingArgs.length > 0) {
+                const args = page.pendingArgs; page.pendingArgs = []; Qt.callLater(() => page.submit(args))
+            } else stateProc.running = true
+        }
+    }
+    FileView {
+        path: Quickshell.env("HOME") + "/.config/rice/cursor.json"
+        watchChanges: true
+        onFileChanged: { reload(); if (!applyProc.running) stateProc.running = true }
+    }
+
+    // cursor packs from GitHub (rice-cursor get)
+    property string getting: ""
+    function getPack(id) {
+        getting = id
+        getProc.command = ["bash", "-c", "\"$HOME/.local/bin/rice-cursor\" get \"$1\" 2>&1", "_", id]
+        getProc.running = true
+        page.ctl.status = "Downloading cursors..."
+    }
+    Process {
+        id: getProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const l = text.trim().split("\n").pop()
+                page.ctl.status = l.indexOf("could not") >= 0 ? l : "Installed: " + l.replace(/^[^:]*: /, "")
+                page.getting = ""
+                stateProc.running = true
+            }
+        }
+    }
+    Process {
+        id: stateProc
+        command: ["bash", "-c", "\"$HOME/.local/bin/rice-cursor\" state"]
+        running: true
+        stdout: StdioCollector { onStreamFinished: { try { page.cs = JSON.parse(text) } catch (e) { } } }
+    }
+
+    PageScroll {
+        anchors.fill: parent
+
+        // ---------- preview ----------
+        Rectangle {
+            width: parent.width
+            height: 210
+            radius: 16
+            clip: true
+            border.width: 1
+            border.color: Ui.line
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "#1c1b24" }
+                GradientStop { position: 1; color: "#101114" }
+            }
+            T {
+                x: 22; y: 18
+                text: "Preview"
+                font.pixelSize: 12
+                color: "#8a8a94"
+            }
+            T {
+                x: 22; y: 36
+                text: page.current ? page.current.name : "No cursor themes found"
+                font.pixelSize: 20
+                font.bold: true
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 26
+                spacing: 34
+                Repeater {
+                    model: [{ r: "default", n: "Normal" }, { r: "pointer", n: "Link" }, { r: "text", n: "Text" },
+                            { r: "wait", n: "Busy" }, { r: "grab", n: "Move" }]
+                    delegate: Column {
+                        spacing: 10
+                        Item {
+                            width: 64; height: 64
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            Rectangle { anchors.fill: parent; radius: 16; color: Qt.rgba(1, 1, 1, 0.05) }
+                            Image {
+                                anchors.centerIn: parent
+                                width: Math.min(56, page.cs.size * 1.4); height: width
+                                source: page.img(page.current, modelData.r)
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                                cache: false
+                            }
+                        }
+                        T { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.n; font.pixelSize: 11; color: "#9a9aa4" }
+                    }
+                }
+            }
+        }
+
+        SectionTitle { text: "Size" }
+        SliderRow {
+            label: "Cursor size"
+            desc: "24 is normal, bigger is easier to see"
+            from: 16; to: 64; step: 2; unit: " px"
+            value: page.cs.size || 24
+            onCommitted: function(x) {
+                page.submit(["size", String(Math.round(x))])
+            }
+        }
+
+        SectionTitle { text: "Themes"; sub: "Hover to preview, click to use. Applies to Hyprland and all apps." }
+        Flow {
+            id: grid
+            width: parent.width
+            spacing: 10
+            Repeater {
+                model: page.cs.themes || []
+                delegate: Rectangle {
+                    readonly property bool on: page.cs.theme === modelData.id
+                    width: (grid.width - 20) / 3
+                    height: 92
+                    radius: 14
+                    color: tm.containsMouse ? "#191919" : "#141414"
+                    border.width: on ? 2 : 1
+                    border.color: on ? "#F6F5F4" : (tm.containsMouse ? "#3a3a3a" : "#222222")
+                    Behavior on border.color { ColorAnimation { duration: 140 } }
+                    Row {
+                        x: 14; y: 14
+                        spacing: 10
+                        Image { width: 26; height: 26; fillMode: Image.PreserveAspectFit; source: page.img(modelData, "default") }
+                        Image { width: 26; height: 26; fillMode: Image.PreserveAspectFit; source: page.img(modelData, "pointer") }
+                        Image { width: 26; height: 26; fillMode: Image.PreserveAspectFit; source: page.img(modelData, "text") }
+                    }
+                    Rectangle {
+                        visible: modelData.kind === "hyprcursor" || modelData.kind === "both"
+                        anchors.right: parent.right; anchors.rightMargin: on ? 34 : 10
+                        y: 10
+                        width: hb.implicitWidth + 12; height: 18; radius: 9
+                        color: Qt.rgba(1, 1, 1, 0.08)
+                        T { id: hb; anchors.centerIn: parent; text: "Hyprcursor"; font.pixelSize: 9; color: "#cfcfcf" }
+                    }
+                    T {
+                        x: 14
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 14
+                        width: parent.width - 40
+                        text: modelData.name
+                        font.pixelSize: 12
+                        font.bold: on
+                        elide: Text.ElideRight
+                    }
+                    Rectangle {
+                        visible: on
+                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 10
+                        width: 18; height: 18; radius: 9
+                        color: "#F6F5F4"
+                        T { anchors.centerIn: parent; text: "✓"; font.pixelSize: 11; font.bold: true; color: "#0d0d0d" }
+                    }
+                    MouseArea {
+                        id: tm
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: page.pick = modelData.id
+                        onExited: if (page.pick === modelData.id) page.pick = ""
+                        onClicked: page.apply(modelData.id)
+                    }
+                }
+            }
+        }
+        SectionTitle { text: "Get more cursors"; sub: "Downloaded from GitHub into ~/.local/share/icons. Hyprcursor themes are drawn by Hyprland itself (sharp at any size); apps use Bibata meanwhile." }
+        Repeater {
+            model: page.cs.packs || []
+            delegate: Rectangle {
+                width: parent ? parent.width : 400
+                height: 64
+                radius: 14
+                color: Ui.panel
+                border.width: 1
+                border.color: Ui.line
+                Column {
+                    x: 18; anchors.verticalCenter: parent.verticalCenter
+                    spacing: 3
+                    T { text: modelData.name; font.pixelSize: 14; font.bold: true }
+                    T { kind: "reading"; text: modelData.installed ? "Installed  ·  " + modelData.themes.join(", ") : modelData.desc; font.pixelSize: 11; color: Ui.muted }
+                }
+                Btn {
+                    anchors.right: parent.right; anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    primary: !modelData.installed && page.getting === ""
+                    text: page.getting === modelData.id ? "Downloading..." : (modelData.installed ? "Update" : "Install")
+                    onClicked: if (page.getting === "") page.getPack(modelData.id)
+                }
+            }
+        }
+        T {
+            visible: !(page.cs.themes && page.cs.themes.length > 0)
+            width: parent.width
+            text: "No cursor themes found. Install Bibata: bibata-cursor-theme-bin (Arch, AUR) or bibata-cursors (NixOS)."
+            color: "#e0a050"
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+        }
+    }
+}

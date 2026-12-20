@@ -1,0 +1,26 @@
+#!/usr/bin/python3
+from pathlib import Path
+import subprocess,json,sys,os,fcntl
+H=Path.home();CFG=H/'.config/swaync/config.json';mode=sys.argv[1] if len(sys.argv)>1 else 'sync';profile=sys.argv[2] if len(sys.argv)>2 else ''
+ctl=['/usr/bin/python3','/usr/bin/powerprofilesctl']
+force=mode=='set'
+if force:
+ if profile not in ['power-saver','balanced','performance']:raise SystemExit('Unknown power profile')
+ subprocess.run(ctl+['set',profile],check=True)
+actual=subprocess.check_output(ctl+['get'],text=True,timeout=5).strip()
+lockpath=H/'.cache/rice/dnd-config.lock';lockpath.parent.mkdir(parents=True,exist_ok=True)
+changed=False
+with open(lockpath,'w') as lock:
+ fcntl.flock(lock,fcntl.LOCK_EX)
+ c=json.loads(CFG.read_text());actions=c['widget-config']['buttons-grid#profiles']['actions']
+ for action,key in zip(actions,['power-saver','balanced','performance']):
+  value=actual==key
+  changed=changed or action.get('active')!=value
+  action['active']=value
+ if changed or force:
+  tmp=CFG.with_suffix('.power.tmp');tmp.write_text(json.dumps(c,indent=2));os.replace(tmp,CFG)
+if changed or force:
+ visible=subprocess.check_output(['gdbus','call','--session','--dest','org.erikreider.swaync','--object-path','/org/erikreider/swaync/cc','--method','org.erikreider.swaync.cc.GetVisibility'],text=True,timeout=3).strip()=='(true,)'
+ subprocess.run(['swaync-client','-R'],check=True,stdout=subprocess.DEVNULL)
+ if visible:subprocess.run([str(H/'.local/bin/shadow-notifications'),'open'],check=True)
+print(actual)

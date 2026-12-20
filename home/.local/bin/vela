@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+case ${1:-help} in
+  start|restart|status) exec rice-desktop "$1" ;;
+  settings) exec shadow-settings "${2:-0}" ;;
+  dock) exec shadow-settings 14 ;;
+  record) exec rice-hotcorner record region ;;
+  launcher|dashboard|capture|wallpaper) exec qs ipc -p "$HOME/.config/quickshell/rice-desktop" call importedUi "$1" ;;
+  *) echo 'vela  start | status | restart | settings | dock | launcher | dashboard | wallpaper | capture | record' ;;
+esac

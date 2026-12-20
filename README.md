@@ -1,104 +1,73 @@
-# myshell-dots
+![Vela Shell — a curved dock on the laptop and an independent layout on the external display](docs/cover.svg)
 
-My personal **Caelestia + Hyprland** desktop configuration for Arch Linux and CachyOS. It includes the Quickshell UI, desktop settings, application configs, helper commands, and scripts I use every day.
+# Vela Shell
 
-The shell is based on [Caelestia](https://github.com/caelestia-dots/shell) and [caelestia-dots](https://github.com/caelestia-dots/caelestia), with local changes for laptop power use, taskbar placement, widgets, calendar events, and a more organized Settings window.
+A desktop shell for **Hyprland on Arch Linux and CachyOS**. Give each monitor its own layout, switch windows without leaving the screen, and keep everyday controls close to the pointer.
+
+[Install](#install) · [Try the layout demo](docs/showcase.html) · [Keyboard shortcuts](#keyboard-shortcuts) · [Source and credits](#source-and-credits)
+
+## Two screens, two jobs
+
+Open **Settings → Dock** or run `vela dock`. Select a display to customize it. The first change copies your shared Dock preferences into a profile named after the output connector.
+
+| On the laptop | On the external display |
+| --- | --- |
+| Curved bottom Dock with a clock and workspace buttons | Left taskbar and a floating Dock on the right |
+| Show apps on this workspace | Show apps from all workspaces on this monitor |
+| Battery, Wi-Fi, Bluetooth, volume and keyboard layout | Hide battery and media, keep the tray and keyboard layout |
+
+Choose **Dock**, **Taskbar**, **Both** or **Neither**. Use **Shared defaults** for linked displays and **Use shared settings** to reset one profile. Dock blur is shared across outputs.
+
+### A few things to try
+
+- **Point at an app.** Pick a window by title and workspace number. The list stays on this monitor. Individual tabs inside a browser window are outside the window switcher.
+- **Click EN or TH.** Switch to the next configured keyboard layout. The badge follows Hyprland layout changes. Hover for the full language name.
+- **Hover over artwork.** Skip, pause or resume through MPRIS. Click the cover to raise the player. Browser players without Raise use window matching.
+- **Open the tray.** Hover for app menus. Scroll or use the arrow when they overflow. Separate instances can share an app ID.
+- **Touch the top edge.** Arrange dashboard cards, inspect resources or manage tasks. Change wallpaper in a separate searchable picker.
+- **Capture a region.** A Rust helper prepares the desktop image. Use the editor to annotate it or the recorder to make a clip.
+
+The cover and [interactive layout study](docs/showcase.html) illustrate the design. Open the downloaded HTML file locally to try edge placement, panel combinations and the language badge. It runs offline and does not change your desktop.
 
 ## Install
 
-### One-command install
-
-On a fresh Arch Linux or CachyOS install, run:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/siraxuth/myshell-dots/main/bootstrap.sh | bash
-```
-
-This clones the repository into `~/.local/share/myshell-dots`, installs the listed Arch and AUR packages, backs up conflicting configuration paths, and applies the dotfiles. It asks before installing the optional Acer laptop utility. Review [bootstrap.sh](bootstrap.sh), [install.sh](install.sh), and [packages.txt](packages.txt) before running the one-command installer.
-
-### Manual install
+Start in a working Hyprland **Lua** session. Use a normal user account. A current Quickshell build with Hyprland Lua support, Qt 6.9 or later, **libcava** and **aubio** are required. The development machine uses `quickshell-git`. Install those separately if they are not available in your distribution repositories. The optional recorder uses `gpu-screen-recorder`.
 
 ```bash
 git clone https://github.com/siraxuth/myshell-dots.git
 cd myshell-dots
-./install.sh
+./install.sh --dry-run
+./install.sh --packages
+~/.local/bin/vela start
+~/.local/bin/vela dock
 ```
 
-The installer can install packages and apply the included configuration. To skip package installation:
+- **Already have dependencies?** Run `./install.sh` without flags. Only `--packages` invokes sudo for [pacman packages](packages.txt). Ensure Git, a C++20 compiler, CMake, Ninja, Rust and Python with venv are available. The build downloads locked Cargo dependencies and Material Color Utilities into a private Python environment.
+- **Want autostart and shortcuts?** Run `./install.sh --hyprland` to append `require("vela")` to an existing `~/.config/hypr/hyprland.lua`. Review [vela.lua](home/.config/hypr/vela.lua) for shortcut conflicts first. The flag combines with `--packages`. Without it, your main Hyprland file stays untouched.
+- **Upgrading from another shell?** Disable its autostart before starting Vela. Keep your existing screen locker until you have verified locking and unlocking. Fresh installs leave boot locking off. The installer preserves an existing Vela service with boot locking enabled. It never changes system PAM or display manager configuration.
+- **Updates** use `git pull --ff-only` and another run of the installer. Exit the shell before replacing a running installation. Never upgrade during a locked session. To use the bootstrap helper, run `bash bootstrap.sh` from a downloaded copy.
 
-```bash
-./install.sh --no-pkg
-```
+The installer builds the native modules and Rust helper before deploying. It backs up replaced files under `~/.local/state/vela/backups/`, keeps existing preferences under `~/.config/rice/`, and installs the shell, settings and tools under `~/.config/quickshell/` and `~/.local/`. Use a standard home path without spaces. Build with `JOBS=1 ./install.sh` on low-memory machines.
 
-Existing files are backed up before the installer replaces or links them. Review `install.sh` and `packages.txt` before using this on another machine. The package step targets Arch-based distributions; on other distributions, install equivalent dependencies yourself and apply the `home/` files manually.
+### Keyboard shortcuts
 
-The installer also places the live-wallpaper thumbnail/transcode helper in `~/.local/bin/` and creates `~/Videos/Wallpapers/`. The config setup is safe to re-run; each replaced target gets a timestamped `.bak` backup.
+| Keys with the Lua include | Action | Command |
+| --- | --- | --- |
+| Alt + Space | Launcher | `vela launcher` |
+| Super + Alt + D | Dashboard | `vela dashboard` |
+| Super + Alt + M | Settings | `vela settings` |
+| Super + Shift + W | Wallpaper search | `vela wallpaper` |
+| Super + Shift + S | Capture | `vela capture` |
+| Super + Shift + R | Region recording | `vela record` |
 
-## What’s included
+Add `~/.local/bin` to your PATH for short commands. Configure input languages in Hyprland, for example `us,th`. Vela reads the active keyboard and does not overwrite your keyboard settings.
 
-### Caelestia shell
+### Troubleshooting and rollback
 
-- **Settings / Control Center** with grouped navigation and dedicated pages for appearance, display, power, audio, Bluetooth, networking, notifications, widgets, and taskbar options.
-- **Taskbar placement** on the left, top, or bottom. Workspace and status layouts follow the selected orientation, and the placement is saved across shell restarts.
-- **Dashboard calendar** with event markers and a selected-day event list. The calendar popout can also create and manage events.
-- **24-hour time** used throughout the shell, including the bar, dashboard, lock screen, forecasts, and activity timestamps.
-- **Power controls** for battery-aware idle behavior and power profiles, plus a control for enabling or disabling the discrete GPU.
-- **Storage & Disk Usage** with mounted-drive capacity, common-folder size breakdowns, app inspection, selected-file cleanup, and cache clearing. Scans run on demand at low I/O priority; destructive actions ask for confirmation.
-- **Desktop widget canvas** with per-monitor positioning, sizing, layers, backgrounds, and styling for clock, calendar, music, weather, images, system metrics, battery, GitHub contribution activity, and visualizer widgets.
-- **Music widget** with player selection, playback and shuffle controls, seek bar, audio spectrum, and album-art backgrounds.
-- **Live wallpaper picker** backed by `mpvpaper`, with wallpaper selection and preview controls.
-- **Launcher** with wallpaper browsing, color filtering, and configurable placement.
-- **Workspace and status indicators** adapted for horizontal and vertical taskbars.
+Run `vela status` and `journalctl --user -u rice-desktop.service -b -n 60`. For missing imports, rebuild after upgrading Qt and check that the native libraries are installed in `~/.local/share/shadow-shell/native/qml`. For rollback, remove the Lua include, stop the service from an unlocked desktop, restore the matching backup paths under your home directory, then run `systemctl --user daemon-reload`. Backups contain replaced files only.
 
-The shell source is in `home/.config/quickshell/caelestia/`.
+## Source and credits
 
-### Hyprland and applications
+Vela ships its own desktop, settings, helpers and [native build](native). Legacy `rice-*` command names and the `Shadow` QML namespace are retained for compatibility. No separate Caelestia shell or CLI is required.
 
-The `home/` tree also contains Hyprland settings and scripts, plus configurations for Fish, Foot, Btop, Fastfetch, VS Code, Zed, Zen Browser, and other applications. `packages.txt` lists the packages used by the installer.
-
-Useful Fish commands include:
-
-| Command | Purpose |
-| --- | --- |
-| `appinstall` | Install the configured application set. |
-| `wallive [path]` | Start, stop, or manage a video wallpaper. |
-| `lyrics [--prev] [--next] [--edit]` | Show lyrics in a terminal. |
-| `network [up\|down]` | Toggle configured VPN interfaces. |
-| `cpp <file.cpp> [args…]` | Compile and run a C++ source file. |
-| `cls` / `lutris` | Small shell helpers for clearing the terminal and starting Lutris. |
-| `pacforce <pkg>` / `paruforce <pkg>` | Reinstall a package while allowing file conflicts to be overwritten. |
-
-### Hyprland utilities
-
-- `Print` opens the screenshot picker; `Super+Shift+S` opens a capture dashboard for screenshots and recordings. Screenshot OCR is configured in `hyprland/keybinds.conf`.
-- `Super+V` opens the clipboard picker. The capture tools can open the screenshot editor for annotation.
-- `monitor-watcher.fish`, `lid.fish`, and `workspace-mode.fish` handle monitor changes, laptop-lid behavior, and shared or per-monitor workspaces.
-- `toggle-keyboard-waydroid.fish` switches the keyboard layout for the Waydroid workflow.
-
-Scripts are stored in `home/.local/share/caelestia/hypr/scripts/` and copied into `~/.config/hypr/scripts/` by the installer.
-
-
-See `BUGS.md` for machine-specific notes and fixes, including hybrid graphics, monitor setup, laptop lid behavior, and Thai keyboard layouts.
-
-## Updating
-
-Pull the latest repository changes, review them, then rerun the installer to apply the updated configuration:
-
-```bash
-git pull --ff-only
-./install.sh --no-pkg
-```
-
-## Configuration locations
-
-- `home/.config/quickshell/caelestia/` — Caelestia QML shell and settings UI.
-- `home/.config/caelestia/` — Caelestia configuration and monitor profiles.
-- `home/.local/share/caelestia/` — desktop, Fish, and application configuration files.
-- `BUGS.md` — troubleshooting and machine-specific setup notes.
-
-## Credits
-
-- [Caelestia shell](https://github.com/caelestia-dots/shell)
-- [Caelestia dotfiles](https://github.com/caelestia-dots/caelestia)
-- [Quickshell](https://quickshell.org/)
-- [Hyprland](https://hypr.land/)
+The ported interface and Qt backend derive from [Caelestia Shell](https://github.com/caelestia-dots/shell) v2.5.0 under [GPL-3.0-only](LICENSE). See [native provenance](native/UPSTREAM.md). The desktop also incorporates [DarkShadowShell](https://github.com/shadowww-dev/DarkShadowShell) under its [MIT license](LICENSE.DarkShadowShell). Bundled assets and MacShell components retain their respective notices. Vela's combined shell sources are distributed under GPL-3.0-only.

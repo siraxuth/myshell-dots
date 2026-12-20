@@ -1,0 +1,8 @@
+#!/usr/bin/python3
+import json,subprocess
+r=subprocess.run(['hyprctl','-j','activewindow'],capture_output=True,text=True,check=True);w=json.loads(r.stdout)
+if not w.get('address'):raise SystemExit()
+cmds=[]
+if not w.get('floating'):cmds.append('dispatch togglefloating')
+cmds += ['dispatch resizeactive exact 480 270','dispatch moveactive exact 100%-500 100%-300','dispatch pin']
+subprocess.run(['hyprctl','--batch','; '.join(cmds)],check=True)

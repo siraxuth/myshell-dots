@@ -1,0 +1,54 @@
+#!/usr/bin/python3
+"""The sole idle policy backend for Vela Shell. Zero means no timer."""
+from pathlib import Path
+import os,json,sys,subprocess,signal,fcntl
+H=Path.home();C=H/'.cache/rice';C.mkdir(parents=True,exist_ok=True);CONFIG=H/'.config/rice/idle-runtime.conf';PREFS=H/'.config/rice/ported-ui/power-prefs.json'
+def read(p,default):
+ try:return json.loads(p.read_text())
+ except (ValueError,OSError):return default
+def render(prefs,mode):
+ prefix='bat' if mode=='battery' else 'ac';values={}
+ for key in ['ScreenOff','Lock','Suspend']:
+  v=prefs.get(prefix+key,0)
+  if not isinstance(v,(int,float)) or isinstance(v,bool) or not 0<=v<=86400:raise ValueError('Invalid idle timeout: '+prefix+key)
+  values[key]=int(v)
+ text='''# Generated from Vela Shell Power settings. 0 = Never: no listener.
+general {
+    lock_cmd = @VELA_HOME@/.local/bin/rice-session-lock
+    before_sleep_cmd = loginctl lock-session
+    after_sleep_cmd = @VELA_HOME@/.local/bin/rice-lock screen on
+}
+'''
+ actions={'ScreenOff':'@VELA_HOME@/.local/bin/rice-lock screen off','Lock':str(H/'.local/bin/rice-session-lock'),'Suspend':'systemctl suspend-then-hibernate'}
+ for key,value in values.items():
+  if value>0:text+='\nlistener {\n    timeout = '+str(value)+'\n    on-timeout = '+actions[key]+'\n'+('    on-resume = @VELA_HOME@/.local/bin/rice-lock screen on\n' if key=='ScreenOff' else '')+'}\n'
+ return text,values
+def apply(mode):
+ p=read(PREFS,{})
+ if not PREFS.exists():raise ValueError('Power preferences missing; refusing to use guessed timers')
+ text,values=render(p,mode);state=read(C/'idle-policy.json',{})
+ existing=[]
+ for proc in Path('/proc').iterdir():
+  if not proc.name.isdigit():continue
+  try:
+   if (proc/'comm').read_text().strip()=='hypridle' and proc.stat().st_uid==os.getuid():existing.append(int(proc.name))
+  except OSError:pass
+ if CONFIG.exists() and CONFIG.read_text()==text and len(existing)==1 and state.get('pid')==existing[0]:return
+ for pid in existing:
+  if pid != state.get("pid") or str(CONFIG).encode() not in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0"):continue
+  try:os.kill(pid,signal.SIGTERM)
+  except ProcessLookupError:pass
+ CONFIG.parent.mkdir(parents=True,exist_ok=True);CONFIG.write_text(text)
+ pid=None
+ if any(values.values()):
+  import time
+  for _ in range(20):
+   if not any(Path(f'/proc/{p}').exists() for p in existing):break
+   time.sleep(.05)
+  with open(C/'idle.log','w') as log:
+   child=subprocess.Popen(['/usr/bin/hypridle','-c',str(CONFIG)],stdout=log,stderr=log,start_new_session=True);pid=child.pid
+ (C/'idle-policy.json').write_text(json.dumps({'mode':mode,'timeouts':values,'pid':pid},indent=2))
+if __name__=='__main__':
+ if len(sys.argv)>1 and sys.argv[1]=='status':print(json.dumps(read(C/'idle-policy.json',{})));raise SystemExit()
+ mode=sys.argv[2] if len(sys.argv)>2 else ('battery' if any(p.read_text().strip()=='Discharging' for p in Path('/sys/class/power_supply').glob('BAT*/status')) else 'ac')
+ with open(C/'idle-policy.lock','w') as lock:fcntl.flock(lock,fcntl.LOCK_EX);apply(mode)

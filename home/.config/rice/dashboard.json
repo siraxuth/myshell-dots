@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "position": "top",
+  "edge": true,
+  "trigger": 280,
+  "delay": 80,
+  "blur": false,
+  "opacity": 1,
+  "attach": true,
+  "close_on_leave": true,
+  "style": "shadow",
+  "tabs": [
+    "dashboard",
+    "control",
+    "tasks",
+    "performance",
+    "about"
+  ]
+}

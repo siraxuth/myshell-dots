@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+import copy
+import fcntl
+import json
+import os
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+DIR = HOME + "/.config/rice"
+CFG = DIR + "/desktop.json"
+LOCK = DIR + "/.desktop.lock"
+LOCKCONF = HOME + "/.config/hypr/rice-lock.conf"
+HYPRLOCK = HOME + "/.config/hypr/hyprlock.conf"
+SOURCE_LINE = "source = ~/.config/hypr/rice-lock.conf"
+
+WIDGETS = ["weather", "media", "resources", "usercard", "calendar", "visualizer", "battery", "todo", "focus", "notes"]
+# what the widget editor stores per widget (Settings > Desktop > Edit widgets, or SUPER+ALT+W)
+GEOM = ("x", "y", "scale", "w", "h", "opacity", "bg", "style", "flip", "color", "font", "focus")
+STYLES = {"visualizer": ["bars", "mirror", "wave", "dots"], "clock": ["digital", "line", "cookie", "pixel"]}
+# visualizer colors; clock fonts (the same ones as the lock screen clock, rice-fonts downloads them)
+COLORS = {"visualizer": ["accent", "gradient", "rainbow", "mono"]}
+FONTS = {"default": "", "bebas": "Bebas Neue", "orbitron": "Orbitron", "outfit": "Outfit",
+         "grotesk": "Space Grotesk", "unbounded": "Unbounded", "shoulders": "Big Shoulders Display"}
+THEMES = ["shadow", "google", "outline"]
+DEFAULTS = {
+    "widgets": {w: {"enabled": False} for w in WIDGETS},
+    "clock": {"enabled": False, "onlyLocked": False, "placement": "draggable", "style": "digital", "font": "default"},
+    "dock": {"matchEdge": True, "launcherMode": "floating", "keepDashboard": True, "appScope": "workspace", "showPins": True, "pinnedApps": [],
+             "layout": "floating", "hideTaskbar": False, "workspaces": True, "tray": True, "wifi": True, "bluetooth": True, "battery": True, "volume": True, "language": True, "clock": True, "date": True, "swapSides": False, "curve": 30, "enabled": False, "position": "bottom", "background": True, "hover": True, "pinnedStartup": False,
+             "media": True, "nowText": True, "pinButton": True, "appsButton": True, "tint": False,
+             "opacity": 0.78, "blur": True,
+             "apps": ["kitty", "org.gnome.Nautilus", "firefox", "spotify", "discord", "steam"]},
+    "lock": {"toolbars": False, "widgets": False, "media": False},
+    "widgetBlur": True,
+    "widgetTheme": "shadow",  # how the widget cards look: shadow (Vela Shell), google, outline
+    "widgetAdapt": True,      # text and cards turn light or dark with the wallpaper behind each widget
+    "autoHide": False,       # widgets hide while windows are open (Settings > Desktop)      # blurred wallpaper behind the widget cards (Settings > Desktop > Widgets)
+    "editing": False,
+}
+CHOICES = {"placement": ["draggable", "leastBusy", "mostBusy"], "style": ["digital", "line", "cookie", "pixel"], "font": list(FONTS)}
+
+
+def target(c, wid):
+    if wid == "clock":
+        return c["clock"]
+    if wid not in c["widgets"]:
+        die("unknown widget: " + wid + "  (" + ", ".join(WIDGETS + ["clock"]) + ")")
+    return c["widgets"][wid]
+
+
+def die(m):
+    sys.stderr.write(m + "\n")
+    sys.exit(1)
+
+
+def merge(base, over):
+    out = {}
+    for k, v in base.items():
+        if isinstance(v, dict):
+            out[k] = merge(v, over.get(k, {}) if isinstance(over.get(k), dict) else {})
+        else:
+            out[k] = over[k] if k in over else v
+    for k, v in over.items():
+        if k not in out and k in GEOM:
+            out[k] = v
+    return out
+
+
+def load():
+    try:
+        raw = json.load(open(CFG))
+    except Exception:
+        raw = {}
+    c = merge(DEFAULTS, raw)
+    # keep saved positions, sizes and looks
+    for w in WIDGETS + ["clock"]:
+        if w == "clock":
+            src, dst = raw.get("clock", {}), c["clock"]
+        else:
+            src = raw.get("widgets", {}).get(w, {}) if isinstance(raw.get("widgets"), dict) else {}
+            dst = c["widgets"][w]
+        if not isinstance(src, dict):
+            continue
+        for k in GEOM:
+            if k in src:
+                v = clean_geom(w, k, src[k])
+                if v is not None:
+                    dst[k] = v
+                else:
+                    dst.pop(k, None)
+    if isinstance(raw.get("dock", {}).get("apps"), list):
+        c["dock"]["apps"] = [str(a) for a in raw["dock"]["apps"]]
+    raw_dock = raw.get("dock", {})
+    # Keep custom lists from older versions but do not treat bundled suggestions as user pins.
+    pins = raw_dock.get("pinnedApps", [] if c["dock"]["apps"] == DEFAULTS["dock"]["apps"] else c["dock"]["apps"])
+    c["dock"]["pinnedApps"] = list(dict.fromkeys(k for k in pins if isinstance(k,str) and k)) if isinstance(pins,list) else []
+    # A display profile is a full snapshot, so later edits to the shared Dock
+    # cannot move pinned apps or hide controls on a customized display.
+    c["dockDisplays"] = {}
+    profiles = raw.get("dockDisplays", {})
+    if isinstance(profiles, dict):
+        for name, data in profiles.items():
+            if not isinstance(data, dict) or not name:
+                continue
+            profile = merge(DEFAULTS["dock"], data)
+            if not isinstance(profile["pinnedApps"], list):
+                profile["pinnedApps"] = []
+            c["dockDisplays"][name] = profile
+    return c
+
+
+def clean_geom(wid, k, v):
+    try:
+        if k in ("x", "y"):
+            return int(max(0, float(v)))
+        if k in ("w", "h"):
+            return int(max(40, min(8000, float(v))))
+        if k == "scale":
+            return round(max(0.4, min(3.0, float(v))), 3)
+        if k in ("opacity", "bg"):
+            return round(max(0.0 if k == "bg" else 0.1, min(1.0, float(v))), 2)
+        if k == "flip":
+            return v is True or str(v).lower() in ("1", "true", "on", "yes")
+        if k == "style":
+            return v if v in STYLES.get(wid, []) else None
+        if k == "color":
+            return v if v in COLORS.get(wid, []) else None
+        if k == "font":
+            return v if wid == "clock" and v in FONTS else None
+        if k == "focus":
+            return int(max(5, min(120, float(v)))) if wid == "focus" else None
+    except (TypeError, ValueError):
+        return None
+    return None
+
+
+def save(c):
+    os.makedirs(DIR, exist_ok=True)
+    tmp = CFG + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(c, f, indent=2)
+    os.replace(tmp, CFG)
+
+
+def tobool(v):
+    return str(v).lower() in ("1", "true", "on", "yes")
+
+
+def lock_conf(c):
+    L = ["# generated by desktop-set (Settings > Idle & Lockscreen). Do not edit."]
+    font = "JetBrainsMono Nerd Font"
+    col = "rgba(246, 245, 244, 0.9)"
+
+    def label(text, size, y):
+        return ["label {", "    monitor =", "    text = " + text, "    color = " + col,
+                "    font_size = %d" % size, "    font_family = " + font,
+                "    position = 0, %d" % y, "    halign = center", "    valign = bottom", "}"]
+    lk = c["lock"]
+    if lk["toolbars"]:
+        L += label("cmd[update:30000] echo \"$(date '+%A, %d %B')  ·  up $(uptime -p | sed 's/^up //')\"", 14, 36)
+    if lk["widgets"]:
+        L += label("cmd[update:3000] ~/.local/bin/rice-sysline", 16, 70)
+    if lk["media"]:
+        L += label("cmd[update:1500] ~/.local/bin/rice-nowplaying", 15, 110)
+    os.makedirs(os.path.dirname(LOCKCONF), exist_ok=True)
+    tmp = LOCKCONF + ".tmp"
+    open(tmp, "w").write("\n".join(L) + "\n")
+    os.replace(tmp, LOCKCONF)
+    try:
+        s = open(HYPRLOCK).read()
+        if "rice-lock.conf" not in s:
+            if not os.path.exists(HYPRLOCK + ".bak-rice"):
+                open(HYPRLOCK + ".bak-rice", "w").write(s)
+            open(HYPRLOCK, "w").write(s.rstrip() + "\n\n" + SOURCE_LINE + "\n")
+    except FileNotFoundError:
+        pass
+
+
+def dock_blur(c):
+    """Blur behind the dock and the desktop widgets: Hyprland layer rules in rice-dock.lua, so the switches can turn them off."""
+    hypr = HOME + "/.config/hypr"
+    rules = os.path.join(hypr, "shadow-dock.conf")
+    with open(rules, "w") as stream:
+        stream.write("layerrule = blur %s, ignore_alpha 0.1, match:namespace ^rice-dock$\n" % ("true" if c.get("dock", {}).get("blur", True) else "false"))
+    lua, main = hypr + "/rice-dock.lua", hypr + "/hyprland.lua"
+    text = "-- generated by desktop-set (Settings > Dock, Settings > Widgets)\n"
+    if c["dock"].get("blur", True):
+        text += ('hl.layer_rule({\n    name  = "rice-dock-blur",\n    match = { namespace = "rice-dock" },\n'
+                 '    blur = true,\n    ignore_alpha = 0.1,\n})\n')
+    if c.get("widgetBlur", True):
+        # only where a card is (the rest of the widget surface is fully clear)
+        text += ('hl.layer_rule({\n    name  = "rice-widget-blur",\n    match = { namespace = "rice-widget" },\n'
+                 '    blur = true,\n    ignore_alpha = 0.2,\n})\n')
+    os.makedirs(hypr, exist_ok=True)
+    open(lua, "w").write(text)
+    try:
+        s = open(main).read()
+        import re
+        n = re.sub(r'hl\.layer_rule\(\{\s*name\s*=\s*"rice-dock-blur",.*?\}\)\n?\n?', "", s, flags=re.S)
+        if 'require("rice-dock")' not in n:
+            a = 'require("rice-settings")'
+            n = n.replace(a, a + '\nrequire("rice-dock")') if n.count(a) == 1 else n.rstrip("\n") + '\nrequire("rice-dock")\n'
+        if n != s:
+            if not os.path.exists(main + ".bak-dock"):
+                open(main + ".bak-dock", "w").write(s)
+            open(main, "w").write(n)
+    except FileNotFoundError:
+        pass
+    try:
+        subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    except Exception:
+        pass
+
+
+def font_wanted(key):
+    fam = FONTS.get(key, "")
+    if not fam:
+        return
+    try:
+        out = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return
+    if any(fam.lower() == x.strip().lower() for line in out.splitlines() for x in line.split(",")):
+        return
+    fonts, desk = HOME + "/.local/bin/rice-fonts", HOME + "/.local/bin/rice-desktop"
+    if os.path.exists(fonts):
+        subprocess.Popen(["bash", "-c", '"$1" >/dev/null 2>&1; "$2" restart >/dev/null 2>&1', "_", fonts, desk],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def ensure_shell():
+    try:
+        subprocess.Popen([HOME + "/.local/bin/rice-desktop", "ensure"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception:
+        pass
+
+
+def main(a):
+    if len(a) < 2:
+        die("usage: desktop-set state|widget ID on|off|pos ID X Y|geom ID X Y [SCALE] [W H]|wset ID KEY VAL|"
+            "reset-widget ID|edit on|off|toggle|clock KEY VAL|dock KEY VAL|lock KEY VAL|dock-blur|widgets-blur on|off|widgets-theme shadow|google|outline|widgets-adapt on|off|auto-hide on|off|reset-pos")
+    cmd = a[1]
+    os.makedirs(DIR, exist_ok=True)
+    lk = open(LOCK, "w")
+    fcntl.flock(lk, fcntl.LOCK_EX)
+    c = load()
+    if cmd == "state":
+        if not os.path.exists(CFG):
+            save(c)
+        print(json.dumps(c))
+        return
+    shared = c["dock"]
+    output = ""
+    if cmd == "dock-screen":
+        if len(a) < 4 or not a[2].strip() or len(a[2]) > 256:
+            die("dock-screen OUTPUT dock|dock-pin|dock-unpin|mode|reset")
+        output, cmd = a[2], a[3]
+        a = [a[0], cmd] + a[4:]
+        if cmd == "reset":
+            c["dockDisplays"].pop(output, None)
+            save(c)
+            return
+        if cmd not in ("dock", "dock-pin", "dock-unpin", "mode"):
+            die("Invalid display action")
+        if output not in c["dockDisplays"]:
+            profile = copy.deepcopy(shared)
+            profile["hideTaskbar"] = profile["enabled"] and profile["hideTaskbar"]
+            c["dockDisplays"][output] = profile
+        c["dock"] = c["dockDisplays"][output]
+    if cmd == "mode" and output:
+        if len(a) != 3 or a[2] not in ("both", "dock", "taskbar", "none"):
+            die("Invalid panel mode")
+        c["dock"]["enabled"] = a[2] in ("both", "dock")
+        c["dock"]["hideTaskbar"] = a[2] in ("dock", "none")
+    elif cmd == "widget":
+        if len(a) < 4 or a[2] not in WIDGETS:
+            die("widget: " + "|".join(WIDGETS) + " on|off")
+        c["widgets"][a[2]]["enabled"] = tobool(a[3])
+    elif cmd == "pos":
+        if len(a) < 5:
+            die("pos ID X Y")
+        tgt = c["clock"] if a[2] == "clock" else c["widgets"].get(a[2])
+        if tgt is None:
+            die("unknown id: " + a[2])
+        tgt["x"], tgt["y"] = max(0, int(float(a[3]))), max(0, int(float(a[4])))
+    elif cmd == "clock":
+        if len(a) < 4:
+            die("clock KEY VALUE")
+        k, v = a[2], a[3]
+        if k in ("enabled", "onlyLocked"):
+            c["clock"][k] = tobool(v)
+        elif k in CHOICES:
+            if v not in CHOICES[k]:
+                die("%s: %s" % (k, "|".join(CHOICES[k])))
+            c["clock"][k] = v
+        else:
+            die("unknown clock key: " + k)
+    elif cmd in ("dock-pin", "dock-unpin"):
+        if len(a) != 3 or not a[2].strip() or "/" in a[2] or len(a[2]) > 256:
+            die("Expected a desktop application ID")
+        pins = c["dock"]["pinnedApps"]
+        if cmd == "dock-pin":
+            if a[2] not in pins:
+                pins.append(a[2])
+            c["dock"]["showPins"] = True
+        elif a[2] in pins:
+            pins.remove(a[2])
+    elif cmd in ("dock", "lock"):
+        if len(a) < 4 or a[2] not in c[cmd] or a[2] in ("apps","pinnedApps"):
+            die("%s KEY on|off (keys: %s)" % (cmd, ", ".join(k for k in c[cmd] if k != "apps")))
+        if cmd == "dock" and a[2] == "position":
+            if a[3] not in ("bottom", "top", "left", "right"):
+                die("dock position: bottom|top|left|right")
+            c["dock"]["position"] = a[3]
+        elif cmd == "dock" and a[2] in ("launcherMode","appScope"):
+            options = ("floating","classic") if a[2] == "launcherMode" else ("all","monitor","workspace","pins")
+            if a[3] not in options:
+                die("Invalid dock option")
+            c["dock"][a[2]] = a[3]
+        elif cmd == "dock" and a[2] == "layout":
+            if a[3] not in ("floating", "joined"):
+                die("dock layout: floating|joined")
+            c["dock"]["layout"] = a[3]
+        elif cmd == "dock" and a[2] == "curve":
+            c["dock"]["curve"] = max(12,min(54,int(float(a[3]))))
+        elif cmd == "dock" and a[2] == "opacity":
+            c["dock"]["opacity"] = round(max(0.2, min(1.0, float(a[3]))), 2)
+        else:
+            c[cmd][a[2]] = tobool(a[3])
+    elif cmd in ("lock-regen", "dock-blur"):
+        pass
+    elif cmd == "widgets-blur":
+        c["widgetBlur"] = tobool(a[2] if len(a) > 2 else "on")
+    elif cmd == "widgets-theme":
+        if len(a) < 3 or a[2] not in THEMES:
+            die("widgets-theme " + "|".join(THEMES))
+        c["widgetTheme"] = a[2]
+    elif cmd == "widgets-adapt":
+        c["widgetAdapt"] = tobool(a[2] if len(a) > 2 else "on")
+    elif cmd == "auto-hide":
+        c["autoHide"] = tobool(a[2] if len(a) > 2 else "on")
+    elif cmd == "geom":
+        # geom ID X Y [SCALE] [W H]
+        if len(a) < 5:
+            die("geom ID X Y [SCALE] [W H]")
+        t = target(c, a[2])
+        for k, i in (("x", 3), ("y", 4), ("scale", 5), ("w", 6), ("h", 7)):
+            if len(a) > i and a[i] not in ("", "-"):
+                v = clean_geom(a[2], k, a[i])
+                if v is not None:
+                    t[k] = v
+        if a[2] == "clock":
+            c["clock"]["placement"] = "draggable"
+    elif cmd == "wset":
+        # wset ID KEY VALUE   (opacity, bg, style, flip, scale, w, h, x, y)
+        if len(a) < 5 or a[3] not in GEOM:
+            die("wset ID KEY VALUE   keys: " + " ".join(GEOM))
+        t = target(c, a[2])
+        v = clean_geom(a[2], a[3], a[4])
+        if v is None:
+            die("bad value for %s: %s" % (a[3], a[4]))
+        t[a[3]] = v
+    elif cmd == "reset-widget":
+        t = target(c, a[2] if len(a) > 2 else "")
+        for k in GEOM:
+            if k not in ("style", "color", "font", "focus"):
+                t.pop(k, None)
+    elif cmd == "edit":
+        v = a[2] if len(a) > 2 else "toggle"
+        c["editing"] = (not c.get("editing")) if v == "toggle" else tobool(v)
+    elif cmd == "reset-pos":
+        for w in WIDGETS:
+            for k in ("x", "y", "scale", "w", "h"):
+                c["widgets"][w].pop(k, None)
+        for k in ("x", "y", "scale", "w", "h"):
+            c["clock"].pop(k, None)
+    else:
+        die("unknown command: " + cmd)
+    c["dock"] = shared
+    save(c)
+    # a clock font that is not on this computer yet: download it, then start the widgets again (they read fonts at start)
+    if (cmd == "clock" and a[2] == "font") or (cmd == "wset" and a[2] == "clock" and a[3] == "font"):
+        font_wanted(c["clock"].get("font", "default"))
+    if cmd in ("lock", "lock-regen"):
+        lock_conf(c)
+    if cmd == "dock" and a[2] == "blur" or cmd in ("dock-blur", "widgets-blur"):
+        dock_blur(c)
+    elif cmd not in ("pos", "geom", "wset", "edit", "reset-widget", "widgets-theme", "widgets-adapt"):
+        ensure_shell()
+    elif cmd == "edit" and c["editing"]:
+        ensure_shell()
+
+
+main(sys.argv)

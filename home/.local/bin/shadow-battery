@@ -1,0 +1,17 @@
+#!/usr/bin/python3
+from pathlib import Path
+import json,subprocess,sys
+h=Path.home();state=h/'.local/state/rice/battery-preset';mode=sys.argv[1] if len(sys.argv)>1 else 'status'
+if mode not in ('max','normal','status'):raise SystemExit('Use shadow-battery max|normal|status')
+conf=h/'.config/hypr/shadow-battery.conf';p=h/'.config/rice/desktop.json'
+if mode=='status':
+ print('maximum' if 'animations:enabled = false' in conf.read_text() else 'normal');raise SystemExit()
+c=json.loads(p.read_text());old=json.loads((state/'desktop-before.json').read_text())
+for name,w in c.get('widgets',{}).items():w['enabled']=False if mode=='max' else old.get('widgets',{}).get(name,{}).get('enabled',False)
+c.setdefault('clock',{})['enabled']=False if mode=='max' else old.get('clock',{}).get('enabled',False)
+p.write_text(json.dumps(c,indent=2))
+conf.write_text((state/'maximum.conf').read_text() if mode=='max' else '# Normal appearance; original Hyprland settings apply.\n')
+subprocess.run(['brightnessctl','-d','intel_backlight','set','25%' if mode=='max' else (state/'brightness-before.txt').read_text().strip()],check=True)
+subprocess.run(['/usr/bin/python3','/usr/bin/powerprofilesctl','set','power-saver'],check=True)
+subprocess.run(['hyprctl','reload'],check=True)
+print('Battery preset:',mode)

@@ -1,0 +1,11 @@
+#!/usr/bin/python3
+"""Reduce compositor work on battery; keep the shared border, blur and motion."""
+from pathlib import Path
+import subprocess,sys
+h=Path.home();mode=sys.argv[1] if len(sys.argv)>1 else 'battery';p=h/'.config/hypr/shadow-efficiency.conf'
+if mode not in ('battery','ac'):raise SystemExit('Use shadow-power-efficiency battery|ac')
+text=('# Reduced-cost blur on battery. Full effects return on AC.\ndecoration {\n    blur {\n        size = 6\n        passes = 1\n    }\n}\n' if mode=='battery' else '# Full appearance from shadow-effects.conf on AC.\n')
+if not p.exists() or p.read_text()!=text:
+ p.write_text(text);subprocess.run(['hyprctl','reload'],stdout=subprocess.DEVNULL,check=True)
+if mode=='battery':
+ subprocess.run(['/usr/bin/python3','/usr/bin/powerprofilesctl','set','power-saver'],stdout=subprocess.DEVNULL,check=True)

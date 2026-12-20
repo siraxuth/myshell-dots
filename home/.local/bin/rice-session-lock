@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PATH="$HOME/.local/bin:/usr/bin:/bin:${PATH:-}"
+dir="$HOME/.config/quickshell/rice-desktop"
+# The English keyboard layout is the existing rice lock convention.
+hyprctl switchxkblayout all 0 >/dev/null 2>&1 || true
+"$HOME/.local/bin/rice-desktop" ensure
+qs ipc -p "$dir" call lock lock
+for ((n=0; n<50; n++)); do
+  [[ $(qs ipc -p "$dir" call lock isSecure 2>/dev/null) != true ]] || exit 0
+  sleep 0.1
+done
+echo 'rice did not acquire the Wayland session lock' >&2
+exit 1

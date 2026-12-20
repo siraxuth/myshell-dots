@@ -1,0 +1,88 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import "../../../../Style.js" as Ui
+import QtQuick.Layouts
+import Shadow.Config
+import qs.ported.components
+import qs.ported.components.controls
+import qs.ported.services
+import qs.ported.modules.nexus.common
+
+ConnectedRect {
+    id: root
+
+    property alias label: label.text
+    property string subtext
+    property string value
+    property alias placeholderText: input.placeholderText
+    property string errorText
+    property alias maximumLength: input.maximumLength
+    property alias validate: input.validate
+    property alias validator: input.validator
+    property bool smallField
+    readonly property alias field: input
+
+    signal valueEdited(value: string)
+    signal editingFinished(value: string)
+
+    function clear(): void {
+        input.clear();
+    }
+
+    Component.onDestruction: {
+        if (value !== input.text)
+            editingFinished(input.text);
+    }
+
+    Layout.fillWidth: true
+    implicitHeight: rowLayout.implicitHeight + 12 + Math.max(0, Tokens.padding.large - input.verticalPadding) * 2
+
+    RowLayout {
+        id: rowLayout
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        spacing: Tokens.spacing.medium
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 0
+
+            StyledText {
+                id: label
+
+                Layout.fillWidth: true
+                font: Qt.font({ family: "Inter", pixelSize: Ui.body })
+                elide: Text.ElideRight
+            }
+
+            StyledText {
+                Layout.fillWidth: true
+                visible: root.subtext
+                text: input.isError && root.errorText ? root.errorText : root.subtext
+                color: input.isError && root.errorText ? Colours.palette.m3error : "#8a8a8a"
+                font: Qt.font({ family: "Inter", pixelSize: Ui.caption })
+                elide: Text.ElideRight
+                animate: root.errorText
+            }
+        }
+
+        StyledTextField {
+            id: input
+
+            Layout.preferredWidth: root.smallField ? Tokens.sizes.nexus.smallTextFieldWidth : Tokens.sizes.nexus.textFieldWidth
+            Layout.maximumWidth: root.width / 2
+            Layout.alignment: Qt.AlignVCenter
+            verticalPadding: Tokens.padding.small
+
+            text: root.value
+
+            onTextEdited: root.valueEdited(text)
+            onEditingFinished: root.editingFinished(text)
+        }
+    }
+}

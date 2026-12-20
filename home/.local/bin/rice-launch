@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec qs ipc -p "$HOME/.config/quickshell/rice-desktop" call importedUi launcher

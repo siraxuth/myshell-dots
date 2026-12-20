@@ -1,0 +1,112 @@
+#!/usr/bin/python3
+"""Open or focus Vela Settings, accepting an explicit IPC acknowledgement."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+
+def query(config, method, *args):
+    result = subprocess.run(
+        ['qs', '--log-rules', 'quickshell.bare.info=false', 'ipc', '-p',
+         str(config), 'call', 'settings', method, '--', *map(str, args)],
+        capture_output=True, text=True, timeout=3,
+    )
+    try:
+        reply = json.loads(result.stdout)
+    except (ValueError, TypeError):
+        return None
+    if (result.returncode == 0 and isinstance(reply, dict)
+            and reply.get('app') == 'rice-settings'
+            and reply.get('visible') is True
+            and type(reply.get('page')) is int
+            and type(reply.get('pageCount')) is int
+            and 0 <= reply['page'] < reply['pageCount']):
+        if method == 'showPage' and args and int(args[0]) >= 0 and reply['page'] != int(args[0]):
+            return None
+        return reply
+    return None
+
+
+def instances(config):
+    result = subprocess.run(
+        ['qs', '--log-rules', 'quickshell.bare.info=false', 'list',
+         '-j', '-p', str(config)], capture_output=True, text=True, timeout=3,
+    )
+    if result.returncode:
+        raise RuntimeError('Cannot inspect Settings instances: ' + result.stderr.strip())
+    try:
+        found = json.loads(result.stdout) if result.stdout.strip() else []
+    except ValueError as error:
+        raise RuntimeError('Invalid Settings instance list; no duplicate started.') from error
+    if not isinstance(found, list):
+        raise RuntimeError('Invalid Settings instance list; no duplicate started.')
+    return found
+
+
+def open_settings(home, page=-1, wait_seconds=15):
+    config = home / '.config/quickshell/rice-settings'
+    reply = query(config, 'showPage', page)
+    if reply:
+        return reply
+    child = None
+    log_path = home / '.cache/rice/settings-launch.log'
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    if not instances(config):
+        with log_path.open('a') as log:
+            child = subprocess.Popen(
+                ['qs', '-n', '-p', str(config)], stdin=subprocess.DEVNULL,
+                stdout=log, stderr=log, start_new_session=True, close_fds=True,
+            )
+    deadline = time.monotonic() + wait_seconds
+    while time.monotonic() < deadline:
+        if child is not None and child.poll() is not None:
+            raise RuntimeError('Settings exited before opening. Inspect: ' + str(log_path))
+        time.sleep(.15)
+        reply = query(config, 'showPage', page)
+        if reply:
+            return reply
+    raise RuntimeError('Settings did not acknowledge opening; no duplicate started. '
+                       'Close the old Settings window and retry. Log: ' + str(log_path))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('page', type=int, nargs='?', default=-1)
+    parser.add_argument('--check', action='store_true', help='Read status without opening a window')
+    args = parser.parse_args()
+    # The 25 local pages retain their numbering, including Recorder at page 5.
+    if not -1 <= args.page < 25:
+        parser.error('page must be between 0 and 24')
+    home = Path.home()
+    imports = str(home / '.local/share/shadow-shell/native/qml')
+    os.environ['QML_IMPORT_PATH'] = imports + (':' + os.environ['QML_IMPORT_PATH'] if os.environ.get('QML_IMPORT_PATH') else '')
+    try:
+        if args.check:
+            reply = query(home / '.config/quickshell/rice-settings', 'status')
+            print(json.dumps(reply or {'app': 'rice-settings', 'visible': False}))
+            return 0 if reply else 1
+        lock_path = home / '.cache/rice/settings-launch.lock'
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with lock_path.open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            reply = open_settings(home, args.page)
+        # Focusing is best effort; the acknowledged window is already open.
+        try:
+            subprocess.run(['hyprctl', 'dispatch', 'hl.dsp.focus({ window = "title:^Vela Settings$" })'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        print(json.dumps(reply))
+        return 0
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,215 @@
+#!/usr/bin/python3
+"""Vela Shell recorder: GPU capture with independently selectable audio inputs."""
+from pathlib import Path
+import os,sys,json,subprocess,time,signal,fcntl,argparse,shutil,re
+H=Path.home();D=H/'.config/rice';C=H/'.cache/rice';CFG=D/'recorder.json';STATE=C/'record.json';PID=C/'record.pid'
+DEFAULT={'rec_sound':True,'rec_mic':False,'rec_quality':'high','rec_res':'1080','rec_fps':'30','rec_encoder':'gpu','rec_codec':'h264','rec_container':'mkv','rec_tracks':'mixed','rec_system_device':'default_output','rec_mic_device':'default_input','rec_audio_bitrate':'128','rec_cursor':True,'rec_capture':'portal','rec_dir':str(H/'Videos/Recordings')}
+CHOICES={'rec_quality':['best','high','balanced','small'],'rec_res':['native','1440','1080','720'],'rec_fps':['24','30','60','90','120'],'rec_encoder':['gpu','cpu'],'rec_codec':['h264','hevc'],'rec_container':['mkv','mp4'],'rec_tracks':['mixed','separate'],'rec_audio_bitrate':['96','128','192','256'],'rec_capture':['portal','direct']}
+def read(p,default):
+ try:return json.loads(p.read_text())
+ except (OSError,ValueError):return default
+
+def atomic(p,data):
+ p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_name(p.name+'.'+str(os.getpid())+'.tmp');tmp.write_text(json.dumps(data,indent=2));os.replace(tmp,p)
+def config():return DEFAULT|{k:v for k,v in read(CFG,{}).items() if k in DEFAULT}
+def query(args):return subprocess.check_output(args,text=True,timeout=5)
+def devices():
+ try:
+  src=json.loads(query(['pactl','-f','json','list','sources']))
+  return {'system':[{'value':'default_output','label':'Default computer output'}]+[{'value':'device:'+x['name'],'label':x.get('description',x['name'])} for x in src if x['name'].endswith('.monitor')], 'microphones':[{'value':'default_input','label':'Default microphone'}]+[{'value':'device:'+x['name'],'label':x.get('description',x['name'])} for x in src if not x['name'].endswith('.monitor')]}
+ except (OSError,ValueError,subprocess.SubprocessError):return {'system':[],'microphones':[]}
+def active():
+ s=read(STATE,{})
+ try:
+  p=int(PID.read_text());os.kill(p,0)
+  if b'shadow-recorder' not in Path(f'/proc/{p}/cmdline').read_bytes():return {}
+  return s
+ except (OSError,ValueError):return {}
+def notify(title,body):subprocess.Popen(['notify-send','-a','Vela Recorder',title,body],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+def normalize_region(geometry):
+ if not geometry:return ''
+ text=str(geometry).strip()
+ slurp=re.fullmatch(r'(-?\d+),(-?\d+)\s+(\d+)x(\d+)',text)
+ if slurp:
+  x,y,w,h=map(int,slurp.groups())
+ else:
+  direct=re.fullmatch(r'(\d+)x(\d+)([+-]\d+)([+-]\d+)',text)
+  if not direct:raise ValueError('Invalid recording region')
+  w,h,x,y=map(int,direct.groups())
+ if w<2 or h<2:raise ValueError('Recording region is too small')
+ return f'{w}x{h}{x:+d}{y:+d}'
+
+def capture_size(selected,region=''):
+ if region:
+  match=re.match(r'^(\d+)x(\d+)',region)
+  return int(match.group(1)),int(match.group(2))
+ w,h=int(selected['width']),int(selected['height'])
+ if int(selected.get('transform',0)) in (1,3,5,7):w,h=h,w
+ return w,h
+
+def resolution_plan(c,selected,region=''):
+ w,h=capture_size(selected,region)
+ limit=h if c['rec_res']=='native' else int(c['rec_res'])
+ height=max(2,min(h,limit)//2*2)
+ width=max(2,int(w*height/h)//2*2)
+ return {'source_width':w,'source_height':h,'width':width,'height':height,
+         'requested':c['rec_res'],'limited_by_source':c['rec_res']!='native' and limit>h}
+
+def build(c,mode,geometry='',monitor='',sound_override=None):
+ out=Path(c['rec_dir']).expanduser();out.mkdir(parents=True,exist_ok=True)
+ if shutil.disk_usage(out).free<512*1024**2:raise ValueError('Less than 512 MB free in recording folder')
+ path=out/time.strftime('Recording_%Y-%m-%d_%H-%M-%S.'+c['rec_container'])
+ if path.exists() or Path(str(path)+'.ts').exists():path=path.with_stem(path.stem+'_'+str(os.getpid()))
+ mons=json.loads(query(['hyprctl','-j','monitors']))
+ if not mons:raise ValueError('No capture monitor available')
+ selected=next((m for m in mons if m.get('name')==monitor),None)
+ if selected is None:selected=next((m for m in mons if m.get('focused')),mons[0])
+ source=selected['name'] if monitor or c['rec_capture']=='direct' else 'portal'
+ region=normalize_region(geometry)
+ args=['/usr/bin/gpu-screen-recorder','-w','region' if region else source,'-o',str(path),'-c',c['rec_container'],'-f',c['rec_fps'],'-k',c['rec_codec'],'-encoder',c['rec_encoder'],'-fallback-cpu-encoding','no','-q',{'best':'ultra','high':'very_high','balanced':'high','small':'medium'}[c['rec_quality']],'-bm','qp','-tune','quality','-fm','vfr','-cursor','yes' if c['rec_cursor'] else 'no','-ac','aac','-ab',c['rec_audio_bitrate']]
+ if region and mode!='audio':args+=['-region',region]
+ if mode!='audio':args+=['-write-first-frame-ts','yes']
+ if mode=='audio':
+  args[1:3]=[]
+  path=path.with_suffix('.mka' if c['rec_container']=='mkv' else '.m4a');args[args.index('-o')+1]=str(path)
+ if c['rec_res']!='native' and mode!='audio':
+  plan=resolution_plan(c,selected,region)
+  args+=['-s',f"{plan['width']}x{plan['height']}"]
+ aud=[]
+ record_system_audio=c['rec_sound'] if sound_override is None else sound_override
+ if record_system_audio:aud.append(c['rec_system_device'])
+ if c['rec_mic']:aud.append(c['rec_mic_device'])
+ if mode=='audio' and not aud:raise ValueError('Enable computer audio or microphone for audio-only recording')
+ if c['rec_tracks']=='mixed' and aud:args+=['-a','|'.join(aud)]
+ else:
+  for a in aud:args+=['-a',a]
+ return args,str(path)
+def clock_state(s):
+ if not s:return {'recording':False,'elapsed':0,'paused':False,'pending':False}
+ paused=s.get('paused',False)
+ if s.get('pending'):elapsed=0
+ elif 'start_mono' in s:
+  end=s['paused_mono'] if paused else time.monotonic()
+  elapsed=end-s['start_mono']-s.get('pause_total',0)
+ else:
+  elapsed=(s.get('paused_at',0) if paused else time.time())-s['start']-s.get('pause_total',0)
+ return {'recording':True,'elapsed':max(0,elapsed),'paused':paused,'pending':s.get('pending',False)}
+
+def sync_frame(stamp,child):
+ try:
+  mono,real=map(int,stamp.read_text().splitlines()[1].split())
+ except (OSError,ValueError,IndexError):return False
+ with open(C/'recorder-state.lock','w') as lk:
+  fcntl.flock(lk,fcntl.LOCK_EX)
+  s=read(STATE,{})
+  if s.get('child')!=child.pid:return False
+  s.update(start=real/1e6,start_mono=mono/1e6,pending=False)
+  atomic(STATE,s)
+ stamp.unlink(missing_ok=True)
+ return True
+
+def worker(mode,geometry,monitor='',sound_override=None):
+ C.mkdir(parents=True,exist_ok=True)
+ lock=open(C/'recorder-session.lock','w')
+ try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ except BlockingIOError:return
+ c=config();args,path=build(c,mode,geometry,monitor,sound_override)
+ with open(C/'record.log','w') as log:
+  log.write(json.dumps(args)+'\n');log.flush();child=subprocess.Popen(args,stdout=log,stderr=log,start_new_session=True)
+  from threading import Event
+  stopping=Event()
+  def stop_child(*_):
+   stopping.set()
+   if child.poll() is None:child.send_signal(signal.SIGINT)
+  signal.signal(signal.SIGINT,stop_child)
+  signal.signal(signal.SIGTERM,stop_child)
+  stamp=Path(path+'.ts')
+  pending=mode!='audio'
+  PID.write_text(str(os.getpid()))
+  atomic(STATE,{'start':time.time(),'start_mono':time.monotonic(),'paused_mono':0,'pending':pending,'file':path,'child':child.pid,'paused':False,'paused_at':0,'pause_total':0,'mode':mode,'settings':c,'video_args':args})
+  try:
+   launched=time.monotonic()
+   while child.poll() is None and not stopping.is_set():
+    if pending:
+     if sync_frame(stamp,child):pending=False
+     elif time.monotonic()-launched < 5 or not Path(path).exists():
+      time.sleep(.08 if time.monotonic()-launched < 5 else .4)
+      continue
+     else:
+      # A missing sidecar must not leave a valid session stuck in "Starting".
+      with open(C/'recorder-state.lock','w') as lk:
+       fcntl.flock(lk,fcntl.LOCK_EX)
+       s=read(STATE,{})
+       if s.get('child')==child.pid:
+        s['pending']=False;atomic(STATE,s)
+      pending=False
+    if shutil.disk_usage(Path(path).parent).free < 128*1024**2:
+     child.send_signal(signal.SIGINT)
+     break
+    stopping.wait(1)
+   code=child.wait(timeout=30)
+   good=Path(path).exists() and Path(path).stat().st_size>0 and code==0
+   atomic(C/'record-last.json',{'file':path,'error':'' if good else 'Recording failed. Open ~/.cache/rice/record.log for details.','exit':code})
+   notify('Recording saved' if good else 'Recording failed',path if good else str(C/'record.log'))
+  finally:
+   with open(C/'recorder-state.lock','w') as lk:
+    fcntl.flock(lk,fcntl.LOCK_EX)
+    PID.unlink(missing_ok=True);STATE.unlink(missing_ok=True)
+    if mode!='audio':stamp.unlink(missing_ok=True)
+def main():
+ p=argparse.ArgumentParser();p.add_argument('action',choices=['config','set','clock','status','start','stop','pause','plan','preset','_worker']);p.add_argument('args',nargs='*');a=p.parse_args();c=config()
+ if a.action=='config':print(json.dumps(c))
+ elif a.action=='preset':
+  presets={'compact':{'rec_codec':'hevc','rec_res':'720','rec_fps':'30','rec_quality':'small'},'balanced':{'rec_codec':'h264','rec_res':'1080','rec_fps':'30','rec_quality':'balanced'},'motion':{'rec_codec':'h264','rec_res':'native','rec_fps':'60','rec_quality':'high'},'editing':{'rec_codec':'h264','rec_res':'native','rec_fps':'60','rec_quality':'high','rec_tracks':'separate'}}
+  if not a.args or a.args[0] not in presets:raise ValueError('Unknown preset')
+  c.update(presets[a.args[0]]);atomic(CFG,c)
+ elif a.action=='set':
+  lock=open(D/'.recorder-config.lock','w');fcntl.flock(lock,fcntl.LOCK_EX);c=config()
+  if len(a.args)!=2:raise ValueError('set KEY VALUE')
+  k,v=a.args
+  if k not in DEFAULT:raise ValueError('Unknown setting')
+  if k in CHOICES and v not in CHOICES[k]:raise ValueError('Invalid choice')
+  if isinstance(DEFAULT[k],bool):
+   if v not in ['on','off','true','false']:raise ValueError('Expected on/off')
+   v=v in ['on','true']
+  if k in ['rec_mic_device','rec_system_device'] and v not in ['default_input','default_output'] and not v.startswith('device:'):raise ValueError('Invalid audio source')
+  c[k]=v;atomic(CFG,c)
+ elif a.action=='clock':print(json.dumps(clock_state(active())))
+ elif a.action=='status':
+  current=active()
+  print(json.dumps({**clock_state(current),'session':current,'last':read(C/'record-last.json',{}),'devices':devices(),'config':c}))
+ elif a.action in ['plan','preset','_worker']:
+  mode=a.args[0] if a.args else 'full';geo=a.args[1] if len(a.args)>1 else '';monitor=a.args[2] if len(a.args)>2 else '';sound=a.args[3] if len(a.args)>3 else ''
+  override=None if not sound else sound=='on'
+  if a.action=='plan':print(json.dumps(build(c,mode,geo,monitor,override)[0]))
+  else:worker(mode,geo,monitor,override)
+ elif a.action=='start':
+  if active():raise ValueError('A recording is already running')
+  mode=a.args[0] if a.args else 'full';geo=a.args[1] if len(a.args)>1 else '';monitor=a.args[2] if len(a.args)>2 else '';sound=a.args[3] if len(a.args)>3 else ''
+  if mode not in ('full','region','audio'):raise ValueError('Unknown capture mode')
+  if mode=='region' and not geo:geo=query(['slurp']).strip()
+  if mode=='region' and not geo:return
+  subprocess.Popen([sys.executable,__file__,'_worker',mode,geo,monitor,sound],start_new_session=True,stdout=open(C/'record-launch.log','w'),stderr=subprocess.STDOUT)
+ elif a.action=='stop':
+  s=active()
+  if s:os.kill(int(PID.read_text()),signal.SIGINT)
+ elif a.action=='pause':
+  with open(C/'recorder-state.lock','w') as lk:
+   fcntl.flock(lk,fcntl.LOCK_EX)
+   s=active()
+   if s and not s.get('pending'):
+    os.kill(s['child'],signal.SIGUSR2)
+    now=time.time();mono=time.monotonic()
+    if s.get('paused',False):
+     duration=mono-s['paused_mono'] if s.get('paused_mono') else now-s['paused_at']
+     s['pause_total']=s.get('pause_total',0)+max(0,duration)
+     s['paused_at']=s['paused_mono']=0
+    else:
+     s['paused_at']=now;s['paused_mono']=mono
+    s['paused']=not s.get('paused',False);atomic(STATE,s)
+if __name__=='__main__':
+ try:C.mkdir(parents=True,exist_ok=True);main()
+ except (OSError,ValueError,subprocess.SubprocessError) as e:
+  atomic(C/'record-last.json',{'error':str(e),'file':''})
+  notify('Recorder error',str(e))
+  print(str(e),file=sys.stderr);sys.exit(1)

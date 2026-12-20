@@ -1,0 +1,41 @@
+#!/usr/bin/python3
+"""Keep all notifications in history, without popups, while DND is enabled."""
+from pathlib import Path
+import json,os,subprocess,sys,fcntl,time
+H=Path.home();CFG=H/'.config/swaync/config.json';KEY='shadow-dnd-muted'
+def dnd():return subprocess.check_output(['swaync-client','-D','-sw'],text=True,timeout=3).strip()=='true'
+def sync(value=None):
+ value=dnd() if value is None else value
+ lockpath=H/'.cache/rice/dnd-config.lock';lockpath.parent.mkdir(parents=True,exist_ok=True)
+ with open(lockpath,'w') as lock:
+  fcntl.flock(lock,fcntl.LOCK_EX)
+  c=json.loads(CFG.read_text());rules=c.get('notification-visibility',{})
+  if (KEY in rules)==value:return
+  rules={k:v for k,v in rules.items() if k!=KEY}
+  c['notification-visibility']=({KEY:{'state':'muted','app-name':'.*'}}|rules) if value else rules
+  if not c['notification-visibility']:c.pop('notification-visibility',None)
+  tmp=CFG.with_suffix('.dnd.tmp');tmp.write_text(json.dumps(c,indent=2));os.replace(tmp,CFG)
+ subprocess.run(['swaync-client','-R','-sw'],check=True,stdout=subprocess.DEVNULL)
+ if value:subprocess.run(['swaync-client','--hide-all'],stdout=subprocess.DEVNULL)
+def watch():
+ path=H/'.cache/rice/dnd-watch.lock';path.parent.mkdir(parents=True,exist_ok=True)
+ lock=open(path,'w')
+ try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ except BlockingIOError:return
+ while True:
+  try:
+   sync()
+   p=subprocess.Popen(['swaync-client','-s'],stdout=subprocess.PIPE,text=True)
+   for line in p.stdout:
+    try:sync(bool(json.loads(line)['dnd']))
+    except (ValueError,KeyError):pass
+   p.wait()
+  except (OSError,ValueError,subprocess.SubprocessError):time.sleep(2)
+def main():
+ cmd=sys.argv[1] if len(sys.argv)>1 else 'sync'
+ if cmd=='watch':watch()
+ elif cmd in ['on','off']:
+  value=cmd=='on';subprocess.run(['swaync-client','-dn' if value else '-df','-sw'],check=True,stdout=subprocess.DEVNULL);sync(value)
+  if value:subprocess.run(['swaync-client','--hide-all'],stdout=subprocess.DEVNULL)
+ else:sync()
+if __name__=='__main__':main()

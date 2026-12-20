@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Gently lower CPU scheduling priority for apps left on idle Hyprland workspaces."""
+import fcntl
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CONFIG = HOME + "/.config/rice/workspace-guardian.json"
+LOCK = HOME + "/.cache/workspace-guardian.lock"
+DEFAULTS = {"enabled": True, "idle_minutes": 5}
+TARGET_NICE = 8
+
+
+def read_config():
+    try:
+        with open(CONFIG) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    return {"enabled": bool(data.get("enabled", DEFAULTS["enabled"])),
+            "idle_minutes": max(1, min(60, int(data.get("idle_minutes", DEFAULTS["idle_minutes"]))))}
+
+
+def write_config(key, value):
+    cfg = read_config()
+    if key == "enabled":
+        cfg[key] = value.lower() in ("1", "true", "on", "yes")
+    elif key == "idle_minutes":
+        cfg[key] = max(1, min(60, int(value)))
+    else:
+        raise ValueError("unknown setting")
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    with open(CONFIG, "w") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+
+
+def hypr_json(what):
+    try:
+        p = subprocess.run(["hyprctl", "-j", what], capture_output=True, text=True, timeout=4)
+        return json.loads(p.stdout) if p.returncode == 0 else []
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return []
+
+
+def playing_audio():
+    try:
+        p = subprocess.run(["playerctl", "-a", "status"], capture_output=True, text=True, timeout=2)
+        return any(line.strip() == "Playing" for line in p.stdout.splitlines())
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def thread_ids(pid):
+    path = "/proc/%d/task" % pid
+    try:
+        return [int(t) for t in os.listdir(path) if t.isdigit()]
+    except OSError:
+        return []
+
+
+def belongs_to(tid, pid):
+    try:
+        with open("/proc/%d/status" % tid) as f:
+            for line in f:
+                if line.startswith("Tgid:"):
+                    return int(line.split()[1]) == pid
+    except (OSError, ValueError, IndexError):
+        pass
+    return False
+
+
+def watch():
+    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    lock = open(LOCK, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return
+
+    # tid -> (pid, original nice, nice value applied by this helper)
+    changed = {}
+    idle_since = {}
+    previous_clients = set()
+    running = True
+
+    def stop(*_):
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    def restore(tid):
+        record = changed.pop(tid, None)
+        if not record:
+            return
+        pid, original, applied = record
+        if belongs_to(tid, pid):
+            try:
+                if os.getpriority(os.PRIO_PROCESS, tid) == applied:
+                    os.setpriority(os.PRIO_PROCESS, tid, original)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+
+    while running:
+        cfg = read_config()
+        monitors = hypr_json("monitors")
+        clients = hypr_json("clients")
+        if not isinstance(monitors, list) or not isinstance(clients, list):
+            time.sleep(10)
+            continue
+        active = {m.get("activeWorkspace", {}).get("id") for m in monitors}
+        active.discard(None)
+        now = time.monotonic()
+        for wid in active:
+            idle_since.pop(str(wid), None)
+
+        by_pid = {}
+        workspace_for_pid = {}
+        current_clients = set()
+        for c in clients:
+            pid = c.get("pid")
+            ws = c.get("workspace", {})
+            wid = ws.get("id")
+            if not isinstance(pid, int) or pid <= 1 or not isinstance(wid, int) or not c.get("mapped", True):
+                continue
+            key = str(wid)
+            address = c.get("address")
+            current_clients.add(address)
+            if address not in previous_clients:
+                idle_since[key] = now
+            else:
+                idle_since.setdefault(key, now)
+            by_pid.setdefault(pid, []).append(c)
+            workspace_for_pid.setdefault(pid, []).append((wid, c))
+        previous_clients = current_clients
+
+        should_throttle = {}
+        threshold = cfg["idle_minutes"] * 60
+        audio_active = playing_audio() if cfg["enabled"] else False
+        for pid, windows in by_pid.items():
+            # A process shared by Brave/PWAs or multiple workspaces is left alone if
+            # any of its windows are active, pinned, or on a special workspace.
+            safe = cfg["enabled"] and not audio_active
+            for wid, c in workspace_for_pid[pid]:
+                if wid in active or c.get("pinned") or wid < 0:
+                    safe = False
+                if now - idle_since.get(str(wid), now) < threshold:
+                    safe = False
+            should_throttle[pid] = safe
+
+        for tid, (pid, _, _) in list(changed.items()):
+            if not should_throttle.get(pid, False) or not belongs_to(tid, pid):
+                restore(tid)
+
+        for pid, throttle in should_throttle.items():
+            if not throttle:
+                continue
+            for tid in thread_ids(pid):
+                if tid in changed or not belongs_to(tid, pid):
+                    continue
+                try:
+                    old = os.getpriority(os.PRIO_PROCESS, tid)
+                    if old < TARGET_NICE:
+                        os.setpriority(os.PRIO_PROCESS, tid, TARGET_NICE)
+                        changed[tid] = (pid, old, TARGET_NICE)
+                except (ProcessLookupError, PermissionError, OSError):
+                    continue
+
+        time.sleep(10)
+
+    for tid in list(changed):
+        restore(tid)
+
+
+def main(argv):
+    if len(argv) == 2 and argv[1] == "watch":
+        watch()
+    elif len(argv) == 2 and argv[1] == "settings":
+        print(json.dumps(read_config()))
+    elif len(argv) == 4 and argv[1] == "set":
+        write_config(argv[2], argv[3])
+    else:
+        print("usage: workspace-guardian watch|settings|set KEY VALUE", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

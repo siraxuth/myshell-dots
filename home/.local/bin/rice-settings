@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Every Settings entry point opens/focuses the same Shadow window.
+exec "$HOME/.local/bin/shadow-settings" "$@"

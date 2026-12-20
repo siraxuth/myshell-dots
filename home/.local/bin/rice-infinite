@@ -1,0 +1,132 @@
+#!/usr/bin/python3
+"""Control the local Shadow Infinite Desktop module without raw input permissions."""
+import argparse
+import fcntl
+import json
+import math
+import os
+import secrets
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+LIMITS = {'step': (0.05, 0.4, 0.12), 'min': (0.1, 0.9, 0.2),
+          'pan': (32, 600, 180), 'speed': (0.5, 3, 1), 'dir': (1, 2, 1),
+          'touchpad': (0, 1, 1), 'touchspeed': (0.25, 4, 1), 'touchdir': (1, 2, 1),
+          'pinchzoom': (0, 1, 1), 'touchzoom': (0.25, 3, 1)}
+
+
+def paths():
+    return Path.home() / '.config/rice'
+
+
+def read_pairs(path):
+    try:
+        return dict(line.split('=', 1) for line in path.read_text().splitlines()
+                    if '=' in line and not line.startswith(('world=', 'original=', 'tiled=')))
+    except OSError:
+        return {}
+
+
+def evaluate(code):
+    if not os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+        raise RuntimeError('Run this command inside Hyprland.')
+    result = subprocess.run(['hyprctl', 'eval', code], capture_output=True, text=True, timeout=5)
+    # Hyprctl may print an error while returning 0; require the module's fresh state below.
+    if result.returncode or any(s in result.stdout.lower() for s in ('error', 'nil value', 'unknown request')):
+        raise RuntimeError((result.stderr or result.stdout).strip() or 'Hyprland rejected the request.')
+
+
+def state(refresh=False):
+    token = None
+    if refresh:
+        token = secrets.token_hex(12)
+        evaluate('assert(RiceInfinite, "Infinite Desktop module not loaded"); RiceInfinite.probe("' + token + '")')
+    raw = read_pairs(paths() / 'infinite.state')
+    if token is not None and raw.get('probe') != token:
+        raise RuntimeError('The live module did not acknowledge this request; stale state was rejected.')
+    config = read_pairs(paths() / 'infinite.conf')
+    sig = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE', '')
+    loaded = bool(sig and raw.get('sig') == sig and raw.get('version') == 'rice-infinite-local-v3')
+    result = {'hypr': bool(sig), 'loaded': loaded, 'on': loaded and raw.get('on') == '1',
+              'active': loaded and raw.get('active') == '1', 'zoom': 1.0,
+              'native_pan': loaded and raw.get('native_pan') == '1',
+              'touchpad_pan': loaded and raw.get('touchpad_pan') == '1',
+              'touchpad_zoom': loaded and raw.get('touchpad_zoom') == '1',
+              'workspace': raw.get('ws', ''), 'toggle_key': 'Super+I'}
+    try:
+        result['pending_restores'] = sum(line.startswith('pending=') for line in (paths() / 'infinite.state').read_text().splitlines()) if loaded else 0
+    except OSError:
+        result['pending_restores'] = 0
+    try:
+        result['zoom'] = float(raw.get('z', 1)) if loaded else 1.0
+    except ValueError:
+        pass
+    for key, (low, high, default) in LIMITS.items():
+        try:
+            value = float(config.get(key, default))
+            result[key] = min(high, max(low, value)) if math.isfinite(value) else default
+        except ValueError:
+            result[key] = default
+    return result
+
+
+def atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix='.infinite-', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            stream.write(data)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def set_config(key, value):
+    low, high, _ = LIMITS[key]
+    number = float(value)
+    if (not math.isfinite(number) or not low <= number <= high
+            or (key in ('dir', 'touchdir') and number not in (1, 2))
+            or (key in ('touchpad', 'pinchzoom') and number not in (0, 1))):
+        raise ValueError(f'{key} must be in {low}..{high}')
+    root = paths()
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / '.infinite-config.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        conf = read_pairs(root / 'infinite.conf')
+        conf[key] = format(number, '.8g')
+        atomic(root / 'infinite.conf', ''.join(k + '=' + v + '\n' for k, v in sorted(conf.items())))
+    evaluate('assert(RiceInfinite, "Infinite Desktop module not loaded"); RiceInfinite.reload()')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=['on', 'off', 'toggle', 'state', 'check', 'reset', 'set'])
+    parser.add_argument('key', nargs='?', choices=list(LIMITS))
+    parser.add_argument('value', nargs='?')
+    args = parser.parse_args()
+    try:
+        paths().mkdir(parents=True, exist_ok=True)
+        if args.command == 'set':
+            if args.key is None or args.value is None:
+                parser.error('set requires KEY VALUE')
+            set_config(args.key, args.value)
+        elif args.command in ('on', 'off', 'toggle', 'reset'):
+            code = {'on': 'set(true)', 'off': 'set(false)', 'toggle': 'toggle()', 'reset': 'zoom_to(1.0)'}[args.command]
+            evaluate('assert(RiceInfinite, "Infinite Desktop module not loaded"); RiceInfinite.' + code + '; RiceInfinite.save()')
+        current = state(refresh=args.command != 'state')
+        if args.command in ('on', 'off') and current['on'] != (args.command == 'on'):
+            raise RuntimeError('Requested mode was not confirmed; use a regular workspace, not a special workspace.')
+        if args.command not in ('state',) and not current['loaded']:
+            raise RuntimeError('Infinite Desktop did not acknowledge loading in this session.')
+        print(json.dumps(current))
+        return 0
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

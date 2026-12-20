@@ -1,0 +1,484 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import "../../.." as Shadow
+import QtQuick.Controls
+import QtQuick.Effects
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Wayland
+import Shadow.Blobs
+import Shadow.Config
+import qs.ported.components
+import qs.ported.components.containers
+import qs.ported.services
+import qs.ported.utils
+import qs.ported.modules.bar
+
+StyledWindow {
+    id: root
+
+    readonly property var dockPanel: ShellState.componentsFor(screen)?.dockPanel
+    readonly property alias shadowDashboard: shadowDashboard
+    readonly property alias shadowHotCorner: shadowHotCorner
+    readonly property alias bar: bar
+    readonly property alias interactionWrapper: interactions
+
+    readonly property ScreenState screenState: ShellState.forScreen(screen)
+
+    readonly property HyprlandMonitor monitor: Hypr.monitorFor(screen)
+    readonly property bool hasSpecialWorkspace: (monitor?.lastIpcObject.specialWorkspace?.name.length ?? 0) > 0
+    readonly property bool hasFullscreenOnNormalWs: monitor?.activeWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1) ?? false
+    readonly property bool hasFullscreen: {
+        if (hasSpecialWorkspace) {
+            const specialName = monitor?.lastIpcObject.specialWorkspace?.name;
+            if (!specialName)
+                return false;
+            const specialWs = Hypr.workspaces.values.find(ws => ws.name === specialName);
+            return specialWs?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1) ?? false;
+        }
+        return hasFullscreenOnNormalWs;
+    }
+
+    property real fsTransitionProg: hasFullscreen ? 1 : 0
+    readonly property real sdfBorderOffset: 2 * fsTransitionProg // SDFs joins are not exact, so offset by 2px to ensure nothing shows
+    readonly property real borderThickness: contentItem.Config.border.thickness * (1 - fsTransitionProg)
+    readonly property real borderRounding: contentItem.Config.border.rounding * (1 - fsTransitionProg)
+    readonly property real shadowOpacity: 0.7 * (1 - fsTransitionProg)
+    readonly property real borderLayoutThickness: hasFullscreen ? 0 : contentItem.Config.border.thickness
+
+    readonly property bool notificationBackdropActive: NotificationPanelState.visible && NotificationPanelState.monitorName === root.screen.name
+    property color surfaceColour: Colours.tPalette.m3surface
+
+    readonly property int dragMaskPadding: {
+        if (focusGrab.active || panels.popouts.isDetached)
+            return 0;
+
+        if (monitor?.lastIpcObject.specialWorkspace?.name || monitor?.activeWorkspace?.lastIpcObject.windows > 0)
+            return 0;
+
+        const thresholds = [];
+        for (const panel of ["dashboard", "launcher", "session", "sidebar"])
+            if (contentItem.Config[panel].enabled)
+                thresholds.push(contentItem.Config[panel].dragThreshold);
+        return Math.max(...thresholds);
+    }
+
+    onHasFullscreenChanged: {
+        screenState.launcher = false;
+        screenState.session = false;
+        screenState.dashboard = false;
+        screenState.liveWallpaper = false;
+        screenState.capture = false;
+        panels.popouts.close();
+    }
+
+    name: "drawers"
+    WlrLayershell.exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: shadowHotCorner.open || (fsTransitionProg > 0 && (contentItem.Config.general.showOverFullscreen || screenState.capture)) || (hasSpecialWorkspace && hasFullscreenOnNormalWs) ? WlrLayer.Overlay : WlrLayer.Top
+    // >>> shadow-notes: lets the dashboard take keyboard focus so you can type in Notes >>>
+    // original: WlrLayershell.keyboardFocus: shadowDashboard.open || screenState.launcher || screenState.session ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: shadowDashboard.open || shadowHotCorner.open || screenState.launcher || screenState.session || screenState.dashboard || screenState.liveWallpaper || screenState.capture ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    // <<< shadow-notes <<<
+
+    mask: notificationBackdropActive || shadowDashboard.open || shadowDashboard.t > 0.02 ? dashboardRegion : (hasFullscreen && !screenState.capture ? emptyRegion : regions)
+
+    anchors.top: true
+    anchors.bottom: true
+    anchors.left: true
+    anchors.right: true
+
+    Behavior on fsTransitionProg {
+        Anim {}
+    }
+
+    Behavior on surfaceColour {
+        CAnim {}
+    }
+
+    BackgroundEffect.blurRegion: shadowDashboard.cfg.blur && shadowDashboard.t > 0.01 ? dashboardBlur : null
+    Region {
+        id: dashboardBlur
+        readonly property rect bounds: shadowDashboard.joinedRect
+        x: Math.round(bounds.x)
+        y: Math.round(bounds.y)
+        width: Math.round(bounds.width)
+        height: Math.round(bounds.height)
+    }
+    Region { id: dashboardRegion; item: root.contentItem }
+
+    Shadow.DashboardContent {
+        id: shadowDashboard
+        enabled: !root.screenState.liveWallpaper
+        screenName: root.screen.name
+        parent: root.contentItem
+        readonly property bool nextToDock: !!(root.dockPanel?.visible && root.dockPanel.keepDashboard && root.dockPanel.edge === pos)
+        dockOnly: bar.dockOnly
+        sharesDockEdge: !!(root.dockPanel?.visible && root.dockPanel.edge === pos && !root.dockPanel.besideTaskbar)
+        overDock: nextToDock && root.dockPanel.sensorHovered
+        taskbarEdge: nextToDock ? pos : bar.position
+        taskbarThickness: nextToDock ? root.dockPanel.depth + (root.dockPanel.joined ? 0 : 12) : bar.isHorizontal ? bar.implicitHeight : bar.implicitWidth
+        seamColor: root.surfaceColour
+        seamThickness: root.borderThickness
+        z: 100
+    }
+
+    Shadow.HotCorner {
+        id: shadowHotCorner
+        soundHovered: panels.soundHovered
+        parent: root.contentItem
+        screenName: root.screen.name
+        motionScale: GlobalConfig.appearance.anim.durations.scale
+        edgeLeft: root.dockPanel?.visible && root.dockPanel.edge === "left" && root.dockPanel.standalone ? root.dockPanel.depth + (root.dockPanel.joined ? 0 : 12) : BarPosition.isLeft(bar.position) ? bar.implicitWidth : root.borderThickness
+        edgeRight: root.dockPanel?.visible && root.dockPanel.edge === "right" && root.dockPanel.standalone ? root.dockPanel.depth + (root.dockPanel.joined ? 0 : 12) : BarPosition.isRight(bar.position) ? bar.implicitWidth : root.borderThickness
+        edgeTop: root.dockPanel?.visible && root.dockPanel.edge === "top" && root.dockPanel.standalone ? root.dockPanel.depth + (root.dockPanel.joined ? 0 : 12) : BarPosition.isTop(bar.position) ? bar.implicitHeight : root.borderThickness
+        edgeBottom: root.dockPanel?.visible && root.dockPanel.edge === "bottom" && root.dockPanel.standalone ? root.dockPanel.depth + (root.dockPanel.joined ? 0 : 12) : BarPosition.isBottom(bar.position) ? bar.implicitHeight : root.borderThickness
+        available: !root.screenState.liveWallpaper && !root.notificationBackdropActive && !shadowDashboard.open && !root.screenState.session && !root.screenState.capture && !root.screenState.launcher
+        z: 99
+    }
+
+    Region {
+        id: emptyRegion
+
+        readonly property rect bounds: panels.notificationsRect
+
+        x: bounds.x
+        y: bounds.y
+        width: bounds.width
+        height: bounds.height
+
+        Region {
+            readonly property rect bounds: panels.osdRect
+
+            x: bounds.x
+            y: bounds.y
+            width: bounds.width
+            height: bounds.height
+        }
+    }
+
+    Regions {
+        id: regions
+
+        bar: bar
+        panels: panels
+        win: root
+    }
+
+    HyprlandFocusGrab {
+        id: focusGrab
+
+        active: {
+            if (shadowDashboard.open) return true;
+            const s = root.screenState;
+            const conf = root.contentItem.Config;
+            if ((s.launcher && conf.launcher.enabled) || (s.session && conf.session.enabled) || (s.sidebar && conf.sidebar.enabled) || s.capture)
+                return true;
+            if (!conf.dashboard.showOnHover && s.dashboard && conf.dashboard.enabled)
+                return true;
+            if (s.liveWallpaper)
+                return true;
+            if (panels.popouts.currentName.startsWith("traymenu") && (panels.popouts.current as StackView)?.depth > 1)
+                return true;
+            return false;
+        }
+        windows: root.dockPanel?.visible && ((panels.launcher.floating && root.screenState.launcher) || (shadowDashboard.open && root.dockPanel.keepDashboard)) ? [root, root.dockPanel] : [root]
+        onCleared: {
+            shadowDashboard.close();
+            root.screenState.launcher = false;
+            root.screenState.session = false;
+            root.screenState.sidebar = false;
+            root.screenState.dashboard = false;
+            root.screenState.liveWallpaper = false;
+            root.screenState.capture = false;
+            panels.popouts.hasCurrent = false;
+            bar.closeTray();
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        visible: root.notificationBackdropActive
+        onClicked: Quickshell.execDetached([Quickshell.env("HOME")+"/.local/bin/shadow-notifications", "close"])
+    }
+
+    StyledRect {
+        anchors.fill: parent
+        opacity: root.notificationBackdropActive || (root.screenState.session && Config.session.enabled) || panels.popouts.detachedMode !== "" ? 0.5 : 0
+        color: Colours.palette.m3scrim
+
+        Behavior on opacity {
+            Anim {
+                type: Anim.SlowEffects
+            }
+        }
+    }
+
+    Item {
+        anchors.fill: parent
+        opacity: 1
+        layer.enabled: false
+        layer.effect: MultiEffect {
+            shadowEnabled: false
+            blurMax: 15
+            shadowColor: Qt.alpha(Colours.palette.m3shadow, Math.max(0, root.shadowOpacity))
+        }
+
+        BlobGroup {
+            id: blobGroup
+
+            color: root.surfaceColour
+            smoothing: root.contentItem.Config.border.smoothing
+        }
+
+        BlobInvertedRect {
+            anchors.fill: parent
+            anchors.margins: -50 // Make border thicker to smooth out bulge from closed drawers
+            group: blobGroup
+            radius: root.borderRounding
+            borderLeft: (BarPosition.isLeft(bar.position) ? bar.implicitWidth : root.borderThickness) - anchors.margins - root.sdfBorderOffset
+            borderRight: (BarPosition.isRight(bar.position) ? bar.implicitWidth : root.borderThickness) - anchors.margins - root.sdfBorderOffset
+            borderTop: (BarPosition.isTop(bar.position) ? bar.implicitHeight : root.borderThickness) - anchors.margins - root.sdfBorderOffset
+            borderBottom: (BarPosition.isBottom(bar.position) ? bar.implicitHeight : root.borderThickness) - anchors.margins - root.sdfBorderOffset
+        }
+
+        BlobRect {
+            group: blobGroup
+            deformScale: 0
+            readonly property rect bounds: shadowHotCorner.joinedRect
+            x: bounds.x; y: bounds.y
+            implicitWidth: bounds.width
+            implicitHeight: bounds.height
+            radius: root.borderRounding
+        }
+
+        PanelBg {
+            id: dashBg
+
+            panel: panels.dashboard
+            deformAmount: 0.1
+        }
+
+        PanelBg {
+            id: captureBg
+
+            panel: panels.capture
+            deformAmount: 0.1
+        }
+
+        PanelBg {
+            id: liveWallpaperBg
+
+            panel: panels.liveWallpaper
+            deformAmount: 0.1
+        }
+
+        PanelBg {
+            id: launcherBg
+
+            panel: panels.launcher
+            implicitWidth: panels.launcher.floating ? 0 : panel.width
+            implicitHeight: panels.launcher.floating ? 0 : panel.height
+            deformAmount: panels.launcher.floating ? 0 : 0.1
+        }
+
+        PanelBg {
+            id: sessionBg
+
+            panel: panels.session
+            deformAmount: 0.2
+        }
+
+        PanelBg {
+            id: sidebarBg
+
+            readonly property real joinRadius: Math.max(0, Math.min(1, panels.sidebar.offsetScale / 0.3)) * radius
+
+            panel: panels.sidebar
+            deformAmount: 0.03
+            implicitHeight: panel.height * (1 / rawDeformMatrix.m22) + 2
+            exclude: panels.sidebar.offsetScale > 0.08 ? [] : [utilsBg]
+            topLeftRadius: !panels.barOnRight && panels.barOnBottom ? joinRadius : radius
+            bottomLeftRadius: !panels.barOnRight && !panels.barOnBottom ? joinRadius : radius
+            topRightRadius: panels.barOnRight && panels.barOnBottom ? joinRadius : radius
+            bottomRightRadius: panels.barOnRight && !panels.barOnBottom ? joinRadius : radius
+        }
+
+        PanelBg {
+            id: osdBg
+
+            panel: panels.osd
+            deformAmount: 0.25
+        }
+
+        PanelBg {
+            id: notifsBg
+
+            panel: panels.notifications
+        }
+
+        PanelBg {
+            id: utilsBg
+
+            panel: panels.utilities
+            deformAmount: panels.sidebar.visible ? 0.1 : 0.15
+            exclude: panels.sidebar.offsetScale > 0.08 ? [] : [sidebarBg]
+            topLeftRadius: !panels.barOnRight && !panels.barOnBottom ? sidebarBg.joinRadius : radius
+            bottomLeftRadius: !panels.barOnRight && panels.barOnBottom ? sidebarBg.joinRadius : radius
+            topRightRadius: panels.barOnRight && !panels.barOnBottom ? sidebarBg.joinRadius : radius
+            bottomRightRadius: panels.barOnRight && panels.barOnBottom ? sidebarBg.joinRadius : radius
+        }
+
+        PanelBg {
+            id: popoutBg
+
+            readonly property bool barLeft: BarPosition.isLeft(bar.position)
+            readonly property bool barRight: BarPosition.isRight(bar.position)
+            readonly property bool barTop: BarPosition.isTop(bar.position)
+            readonly property bool barBottom: BarPosition.isBottom(bar.position)
+            property real extraScale: panels.popouts.isDetached ? 0 : 0.15
+
+            panel: panels.popoutsWrapper
+            deformAmount: panels.popouts.isDetached ? 0.05 : panels.popouts.hasCurrent ? 0.15 : 0.1
+
+            x: geometry.x - (barLeft ? panels.popoutsWrapper.width * extraScale : 0)
+            y: geometry.y - (barTop ? panels.popoutsWrapper.height * extraScale : 0)
+            implicitWidth: panels.popoutsWrapper.width * (1 + (barLeft || barRight ? extraScale : 0))
+            implicitHeight: panels.popoutsWrapper.height * (1 + (barTop || barBottom ? extraScale : 0))
+
+            Behavior on extraScale {
+                Anim {}
+            }
+        }
+    }
+
+    Interactions {
+        id: interactions
+
+        screen: root.screen
+        popouts: panels.popouts
+        screenState: root.screenState
+        panels: panels
+        bar: bar
+        borderThickness: root.borderLayoutThickness
+        fullscreen: root.hasFullscreen
+
+        Panels {
+            id: panels
+            hotCorner: shadowHotCorner
+
+            screen: root.screen
+            screenState: root.screenState
+            bar: bar
+            borderThickness: root.borderThickness
+
+            utilities.horizontalStretch: (sidebarBg.rawDeformMatrix.m11 - 1) / 2 + 1
+            utilities.deformMatrix: utilsBg.rawDeformMatrix
+
+            dashboardTransform: dashTransform
+            launcherTransform: launchTransform
+            sessionTransform: sessTransform
+            sidebarTransform: sideTransform
+            osdTransform: volumeTransform
+            notificationsTransform: notifsTransform
+            utilitiesTransform: utilsTransform
+
+            dashboard.transform: Matrix4x4 {
+                id: dashTransform
+
+                matrix: dashBg.deformMatrix
+            }
+            capture.transform: Matrix4x4 {
+                matrix: captureBg.deformMatrix
+            }
+            liveWallpaper.transform: Matrix4x4 {
+                matrix: liveWallpaperBg.deformMatrix
+            }
+            launcher.transform: Matrix4x4 {
+                id: launchTransform
+
+                matrix: launcherBg.deformMatrix
+            }
+            session.transform: Matrix4x4 {
+                id: sessTransform
+
+                matrix: sessionBg.deformMatrix
+            }
+            sidebar.transform: Matrix4x4 {
+                id: sideTransform
+
+                matrix: sidebarBg.deformMatrix
+            }
+            osd.transform: Matrix4x4 {
+                id: volumeTransform
+
+                matrix: osdBg.deformMatrix
+            }
+            notifications.transform: Matrix4x4 {
+                id: notifsTransform
+
+                matrix: notifsBg.deformMatrix
+            }
+            utilities.transform: Matrix4x4 {
+                id: utilsTransform
+
+                matrix: utilsBg.deformMatrix
+            }
+            popouts.transform: Matrix4x4 {
+                matrix: popoutBg.deformMatrix
+            }
+        }
+
+        BarWrapper {
+            id: bar
+
+            // Direct positioning avoids opposing anchors constraining an edge switch.
+            x: BarPosition.isRight(bar.position) ? parent.width - width : 0
+            y: BarPosition.isBottom(bar.position) ? parent.height - height : 0
+            screen: root.screen
+            screenState: root.screenState
+            popouts: panels.popouts
+            dashboardHitRect: panels.dashboardHitRect
+
+            fullscreen: root.hasFullscreen
+        }
+    }
+
+    ShellState.ComponentRef {
+        screen: root.screen
+        slot: "rootWindow"
+        component: root
+    }
+
+    ShellState.ComponentRef {
+        screen: root.screen
+        slot: "interactionWrapper"
+        component: interactions
+    }
+
+    ShellState.ComponentRef {
+        screen: root.screen
+        slot: "bar"
+        component: bar
+    }
+
+    ShellState.ComponentRef {
+        screen: root.screen
+        slot: "panels"
+        component: panels
+    }
+
+    component PanelBg: BlobRect {
+        required property Item panel
+        readonly property rect geometry: panels.panelGeometry(panel)
+        property real deformAmount: 0.15
+
+        group: blobGroup
+        x: geometry.x
+        y: geometry.y
+        implicitWidth: panel.width
+        implicitHeight: panel.height
+        radius: Tokens.rounding.extraLarge
+        deformScale: (deformAmount * Config.appearance.deformScale) / 10000
+    }
+}

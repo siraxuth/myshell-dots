@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# GTK 4.24's empty effect region overrides Hyprland layer blur rules.
+export GDK_WAYLAND_DISABLE=ext_background_effect_manager_v1
+export LD_PRELOAD="$HOME/.local/lib/shadow-shell/notification-layer.so${LD_PRELOAD:+:$LD_PRELOAD}"
+exec swaync "$@"

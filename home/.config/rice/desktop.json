@@ -1,0 +1,27 @@
+{
+  "dock": {
+    "enabled": true,
+    "position": "bottom",
+    "language": true,
+    "hideTaskbar": true,
+    "appScope": "monitor",
+    "layout": "joined",
+    "matchEdge": true,
+    "hover": false,
+    "media": true,
+    "clock": true,
+    "tray": true,
+    "workspaces": true,
+    "volume": true,
+    "wifi": true,
+    "bluetooth": true,
+    "battery": true,
+    "keepDashboard": true,
+    "launcherMode": "floating",
+    "pinnedApps": []
+  },
+  "widgets": {},
+  "clock": {
+    "enabled": false
+  }
+}

@@ -1,0 +1,544 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root{
+    --bg:#1c1c1e; --chrome:rgba(44,44,46,.72); --line:rgba(255,255,255,.10);
+    --accent:#0a84ff; --text:#f5f5f7; --muted:#a1a1a6; --hover:rgba(255,255,255,.10);
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Noto Sans Thai",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased;}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+    font-family:var(--font);font-size:13px;}
+  body{background:radial-gradient(ellipse at 50% -10%,#2a2a2e 0%,var(--bg) 62%);}
+
+  #viewport{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:76px 40px 84px;}
+  #stageOuter{position:relative;border-radius:10px;
+    box-shadow:0 0 0 .5px rgba(255,255,255,.12),0 24px 60px rgba(0,0,0,.55),0 4px 14px rgba(0,0,0,.35);
+    background:#000;}
+  #stage{position:relative;transform-origin:top left;border-radius:10px;overflow:hidden;}
+  #stage img{display:block;user-select:none;-webkit-user-drag:none;}
+  #drawCanvas,#textLayer{position:absolute;top:0;left:0;}
+  #textLayer span{position:absolute;color:transparent;user-select:text;cursor:text;white-space:pre;line-height:1;}
+  #textLayer span::selection{background:rgba(10,132,255,.45);color:transparent;}
+  #textLayer.hidden{display:none;}
+  #drawCanvas.textmode{pointer-events:none;}
+  #drawCanvas.cropmode{pointer-events:none;}
+  #drawCanvas{cursor:crosshair;}
+
+  /* ---- crop overlay ---- */
+  #crop{position:absolute;top:0;left:0;display:none;z-index:20;}
+  #crop.on{display:block;}
+  #cropBox{position:absolute;border:1.5px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.55);cursor:move;touch-action:none;}
+  #cropBox::before,#cropBox::after{content:"";position:absolute;pointer-events:none;background:rgba(255,255,255,.35);}
+  #cropBox::before{left:33.33%;right:33.33%;top:0;bottom:0;border-left:1px solid rgba(255,255,255,.35);border-right:1px solid rgba(255,255,255,.35);background:none;}
+  #cropBox::after{top:33.33%;bottom:33.33%;left:0;right:0;border-top:1px solid rgba(255,255,255,.35);border-bottom:1px solid rgba(255,255,255,.35);background:none;}
+  .h{position:absolute;width:22px;height:22px;touch-action:none;}
+  .h::after{content:"";position:absolute;background:#fff;border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.5);}
+  .h.c::after{width:16px;height:16px;border-radius:0;background:none;box-shadow:none;}
+  .h.nw{left:-11px;top:-11px;cursor:nwse-resize}.h.ne{right:-11px;top:-11px;cursor:nesw-resize}
+  .h.sw{left:-11px;bottom:-11px;cursor:nesw-resize}.h.se{right:-11px;bottom:-11px;cursor:nwse-resize}
+  .h.nw::after{left:9px;top:9px;width:14px;height:3px;box-shadow:0 1px 4px rgba(0,0,0,.5);}
+  .h.n{left:50%;top:-11px;margin-left:-11px;cursor:ns-resize}.h.s{left:50%;bottom:-11px;margin-left:-11px;cursor:ns-resize}
+  .h.w{top:50%;left:-11px;margin-top:-11px;cursor:ew-resize}.h.e{top:50%;right:-11px;margin-top:-11px;cursor:ew-resize}
+  .h.n::after,.h.s::after{left:3px;right:3px;top:9px;height:4px;}
+  .h.w::after,.h.e::after{top:3px;bottom:3px;left:9px;width:4px;}
+  .h.nw::after,.h.ne::after,.h.sw::after,.h.se::after{width:12px;height:12px;left:5px;top:5px;border-radius:3px;}
+  #cropDim{position:absolute;left:50%;top:-30px;transform:translateX(-50%);background:rgba(0,0,0,.7);
+    padding:3px 9px;border-radius:7px;font-size:11px;white-space:nowrap;pointer-events:none;}
+
+  /* ---- chrome (frosted glass) ---- */
+  .glass{background:var(--chrome);backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6);
+    border:.5px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.35);}
+  #topbar{position:absolute;top:16px;left:16px;right:16px;display:flex;align-items:center;justify-content:space-between;z-index:30;pointer-events:none;}
+  #topbar>*{pointer-events:auto;}
+  #tools{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:4px;border-radius:13px;}
+  .grp{display:flex;align-items:center;gap:2px;}
+  .sep{width:1px;height:20px;background:var(--line);margin:0 6px;}
+
+  button{font-family:inherit;background:transparent;border:0;color:var(--muted);border-radius:9px;
+    width:34px;height:30px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:background .15s,color .15s,transform .1s;}
+  button:hover{background:var(--hover);color:var(--text);}
+  button:active{transform:scale(.94);}
+  button.on{background:rgba(255,255,255,.16);color:#fff;}
+  button svg{width:17px;height:17px;stroke-width:1.9;flex:none;}
+  button.pill{width:auto;padding:0 14px;gap:6px;font-size:13px;font-weight:600;border-radius:15px;height:30px;color:var(--text);background:rgba(255,255,255,.12);}
+  button.pill:hover{background:rgba(255,255,255,.2);}
+  button.pill.primary{background:var(--accent);color:#fff;}
+  button.pill.primary:hover{background:#2b95ff;}
+  button.round{width:30px;height:30px;border-radius:50%;background:var(--chrome);}
+  #right{display:flex;gap:8px;align-items:center;}
+  button[disabled]{opacity:.35;pointer-events:none;}
+
+  #optbar{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;
+    gap:14px;padding:8px 16px;border-radius:16px;transition:opacity .2s,transform .2s;}
+  #optbar.hidden{opacity:0;pointer-events:none;transform:translate(-50%,10px);}
+  .sw{width:20px;height:20px;border-radius:50%;cursor:pointer;border:.5px solid rgba(255,255,255,.25);
+    transition:transform .12s,box-shadow .12s;}
+  .sw:hover{transform:scale(1.15);}
+  .sw.on{box-shadow:0 0 0 2px #2c2c2e,0 0 0 3.5px #fff;}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);outline:none;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.5);}
+  .chip{width:auto;padding:0 11px;height:28px;font-size:12px;font-weight:500;border-radius:14px;}
+  .group-opts{display:flex;align-items:center;gap:12px;}
+  .group-opts.hidden{display:none;}
+  .lbl{font-size:12px;color:var(--muted);}
+
+  #status{position:absolute;bottom:4px;left:0;right:0;text-align:center;color:#6e6e73;font-size:11px;pointer-events:none;z-index:5;}
+  #toast{position:fixed;top:64px;left:50%;transform:translateX(-50%) translateY(-6px);
+    background:rgba(60,60,62,.92);backdrop-filter:blur(20px);color:#fff;padding:8px 16px;border-radius:20px;font-size:12.5px;
+    opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.4);}
+  #toast.show{opacity:1;transform:translateX(-50%);}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <button id="btn-close" class="round glass" title="ปิด (Esc)"></button>
+  <div id="tools" class="glass">
+    <div class="grp">
+      <button id="tool-select" title="เลือกข้อความ (OCR)"></button>
+      <button id="tool-pen" title="ปากกา"></button>
+      <button id="tool-rect" title="สี่เหลี่ยม"></button>
+      <button id="tool-arrow" title="ลูกศร"></button>
+      <button id="tool-text" title="ข้อความ"></button>
+      <span class="sep"></span>
+      <button id="tool-crop" title="ครอบตัด"></button>
+    </div>
+    <span class="sep"></span>
+    <div class="grp">
+      <button id="btn-undo" title="ย้อนกลับ (Ctrl+Z)"></button>
+      <button id="btn-clear" title="ล้างเส้นที่วาด"></button>
+    </div>
+  </div>
+  <div id="right">
+    <button id="btn-copy-text" class="pill glass" title="คัดลอกข้อความที่เลือก/ทั้งหมด"></button>
+    <button id="btn-copy-img" class="pill glass" title="คัดลอกรูป (Ctrl+C)"></button>
+    <button id="btn-save" class="pill primary" title="บันทึก (Ctrl+S)"></button>
+  </div>
+</div>
+
+<div id="viewport">
+  <div id="stageOuter">
+    <div id="stage">
+      <img id="shot" src="IMG_SRC_PLACEHOLDER">
+      <canvas id="drawCanvas"></canvas>
+      <div id="textLayer" class="hidden"></div>
+      <div id="crop">
+        <div id="cropBox">
+          <div id="cropDim"></div>
+          <div class="h nw" data-h="nw"></div><div class="h n" data-h="n"></div><div class="h ne" data-h="ne"></div>
+          <div class="h w" data-h="w"></div><div class="h e" data-h="e"></div>
+          <div class="h sw" data-h="sw"></div><div class="h s" data-h="s"></div><div class="h se" data-h="se"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="optbar" class="glass">
+  <div id="opt-draw" class="group-opts">
+    <div class="grp" id="swatches" style="gap:10px">
+      <div class="sw on" data-c="#ff453a" style="background:#ff453a"></div>
+      <div class="sw" data-c="#ffd60a" style="background:#ffd60a"></div>
+      <div class="sw" data-c="#30d158" style="background:#30d158"></div>
+      <div class="sw" data-c="#0a84ff" style="background:#0a84ff"></div>
+      <div class="sw" data-c="#ffffff" style="background:#ffffff"></div>
+      <div class="sw" data-c="#000000" style="background:#000000"></div>
+    </div>
+    <span class="sep" style="margin:0"></span>
+    <span class="lbl">ขนาด</span>
+    <input type="range" id="width-sel" min="2" max="24" value="6">
+  </div>
+  <div id="opt-crop" class="group-opts hidden">
+    <button class="chip" data-r="0">อิสระ</button>
+    <button class="chip" data-r="1">1:1</button>
+    <button class="chip" data-r="1.3333">4:3</button>
+    <button class="chip" data-r="1.7778">16:9</button>
+    <button class="chip" data-r="0.75">3:4</button>
+    <span class="sep" style="margin:0"></span>
+    <button id="crop-cancel" class="pill">ยกเลิก</button>
+    <button id="crop-apply" class="pill primary">ตกลง</button>
+  </div>
+  <div id="opt-select" class="group-opts hidden">
+    <span class="lbl">ลากคลุมข้อความในภาพเพื่อคัดลอก</span>
+    <button id="btn-ocr-redo" class="pill" title="สแกนข้อความละเอียดซ้ำ"></button>
+  </div>
+</div>
+
+<div id="status">กำลังโหลด…</div>
+<div id="toast"></div>
+
+<script>
+/* ---------------- Lucide-style icon set (inline, no network) ---------------- */
+const ICONS = {
+  select: '<path d="M14 4.1 12 6"/><path d="m5.1 8-2.9-.8"/><path d="m6 12-1.9 2"/><path d="M7.2 2.2 8 5.1"/><path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  square: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+  arrow: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+  type: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>',
+  scan: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  copy: '<rect x="8" y="8" width="14" height="14" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  save: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
+};
+const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+function setIcon(id, name){ document.getElementById(id).innerHTML = svg(name); }
+setIcon('tool-select','select'); setIcon('tool-pen','pen'); setIcon('tool-rect','square');
+setIcon('tool-arrow','arrow'); setIcon('tool-text','type'); setIcon('tool-crop','crop'); setIcon('btn-close','x');
+setIcon('btn-undo','undo'); setIcon('btn-clear','trash');
+document.getElementById('btn-ocr-redo').innerHTML = svg('scan') + ' สแกนละเอียด';
+document.getElementById('btn-copy-text').innerHTML = svg('copy') + ' ข้อความ';
+document.getElementById('btn-copy-img').innerHTML = svg('image') + ' คัดลอก';
+document.getElementById('btn-save').innerHTML = svg('save') + ' บันทึก';
+
+/* ---------------- bridge to python ---------------- */
+const bridge = (obj) => window.webkit.messageHandlers.bridge.postMessage(JSON.stringify(obj));
+
+const img = document.getElementById('shot');
+const stageOuter = document.getElementById('stageOuter');
+const stage = document.getElementById('stage');
+const canvas = document.getElementById('drawCanvas');
+const ctx = canvas.getContext('2d');
+const textLayer = document.getElementById('textLayer');
+const viewport = document.getElementById('viewport');
+const statusEl = document.getElementById('status');
+const toastEl = document.getElementById('toast');
+
+let W = 0, H = 0;
+let color = '#ff453a';
+let lineWidth = 6;
+let tool = 'pen';
+let ocrMode = false;
+let actions = [];
+let hist = [];          // undo stack: {kind:'ann'} | {kind:'crop', src, actions, W, H}
+let dispScale = 1;
+let firstLoad = true;
+
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>toastEl.classList.remove('show'), 1800);
+}
+
+/* True centering: stageOuter reserves the real (scaled) layout box so
+   flexbox centers correctly; stage itself stays natural-size and is
+   visually scaled with a transform anchored at its own top-left. */
+function fit(){
+  const availW = viewport.clientWidth - 80;
+  const availH = viewport.clientHeight - 160;
+  const scale = Math.min(1, availW / W, availH / H);
+  stageOuter.style.width = Math.round(W*scale) + 'px';
+  stageOuter.style.height = Math.round(H*scale) + 'px';
+  stage.style.width = W + 'px';
+  stage.style.height = H + 'px';
+  stage.style.transform = `scale(${scale})`;
+  dispScale = scale;
+  if(tool==='crop') layoutCrop();
+}
+
+img.onload = () => {
+  W = img.naturalWidth; H = img.naturalHeight;
+  canvas.width = W; canvas.height = H;
+  textLayer.style.width = W+'px'; textLayer.style.height = H+'px';
+  fit();
+  statusEl.textContent = `${W}×${H}px — กำลังสแกนข้อความ…`;
+  if(firstLoad){ firstLoad = false; bridge({action:'ready', w:W, h:H}); }
+  else { redrawAll(); bridge({action:'rescanData', data:img.src.split(',')[1]}); }
+};
+window.addEventListener('resize', fit);
+
+/* ---------------- drawing ---------------- */
+function redrawAll(){
+  ctx.clearRect(0,0,W,H);
+  for(const a of actions) paintAction(a);
+}
+function paintAction(a){
+  ctx.strokeStyle = a.color; ctx.fillStyle = a.color;
+  ctx.lineWidth = a.width; ctx.lineCap='round'; ctx.lineJoin='round';
+  if(a.type==='pen'){
+    ctx.beginPath();
+    a.pts.forEach((p,i)=> i? ctx.lineTo(p[0],p[1]) : ctx.moveTo(p[0],p[1]));
+    ctx.stroke();
+  } else if(a.type==='rect'){
+    ctx.strokeRect(a.x, a.y, a.w, a.h);
+  } else if(a.type==='arrow'){
+    drawArrow(a.x1,a.y1,a.x2,a.y2,a.color,a.width);
+  } else if(a.type==='text'){
+    ctx.font = `600 ${a.size}px sans-serif`;
+    ctx.fillText(a.text, a.x, a.y);
+  }
+}
+function drawArrow(x1,y1,x2,y2,c,w){
+  ctx.strokeStyle=c; ctx.fillStyle=c; ctx.lineWidth=w; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  const ang = Math.atan2(y2-y1,x2-x1), head = 10+w*1.5;
+  ctx.beginPath();
+  ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-head*Math.cos(ang-Math.PI/6), y2-head*Math.sin(ang-Math.PI/6));
+  ctx.lineTo(x2-head*Math.cos(ang+Math.PI/6), y2-head*Math.sin(ang+Math.PI/6));
+  ctx.closePath(); ctx.fill();
+}
+function toCanvasXY(e){
+  const r = canvas.getBoundingClientRect();
+  const sx = W / r.width, sy = H / r.height;
+  return [(e.clientX-r.left)*sx, (e.clientY-r.top)*sy];
+}
+
+let drawing = false, cur = null;
+canvas.addEventListener('pointerdown', e=>{
+  if(ocrMode) return;
+  if(tool==='text'){ placeTextInput(...toCanvasXY(e)); return; }
+  drawing = true;
+  const [x,y] = toCanvasXY(e);
+  if(tool==='pen') cur = {type:'pen', color, width:lineWidth, pts:[[x,y]]};
+  else if(tool==='rect') cur = {type:'rect', color, width:lineWidth, x, y, w:0, h:0, x0:x, y0:y};
+  else if(tool==='arrow') cur = {type:'arrow', color, width:lineWidth, x1:x, y1:y, x2:x, y2:y};
+});
+canvas.addEventListener('pointermove', e=>{
+  if(!drawing || !cur) return;
+  const [x,y] = toCanvasXY(e);
+  if(cur.type==='pen') cur.pts.push([x,y]);
+  else if(cur.type==='rect'){ cur.x=Math.min(cur.x0,x); cur.y=Math.min(cur.y0,y);
+    cur.w=Math.abs(x-cur.x0); cur.h=Math.abs(y-cur.y0); }
+  else if(cur.type==='arrow'){ cur.x2=x; cur.y2=y; }
+  redrawAll(); paintAction(cur);
+});
+function commit(){
+  if(drawing && cur){ actions.push(cur); hist.push({kind:'ann'}); cur=null; redrawAll(); updateUndo(); }
+  drawing = false;
+}
+canvas.addEventListener('pointerup', commit);
+canvas.addEventListener('pointerleave', commit);
+
+function placeTextInput(x,y){
+  const r = canvas.getBoundingClientRect();
+  const scale = r.width / W;
+  const div = document.createElement('div');
+  div.contentEditable = 'true';
+  div.style.position='absolute';
+  div.style.left=(x*scale)+'px'; div.style.top=(y*scale)+'px';
+  div.style.font=`600 ${28*scale}px sans-serif`;
+  div.style.color=color; div.style.minWidth='40px';
+  div.style.outline='1px dashed '+color; div.style.background='rgba(0,0,0,.25)';
+  div.style.borderRadius='3px'; div.style.padding='1px 3px'; div.style.zIndex=50;
+  stage.appendChild(div);
+  div.focus();
+  const commitText = ()=>{
+    const t = div.textContent;
+    if(t && t.trim()){
+      actions.push({type:'text', color, size:28, x, y:y+28, text:t});
+      hist.push({kind:'ann'});
+      redrawAll(); updateUndo();
+    }
+    div.remove();
+  };
+  div.addEventListener('blur', commitText);
+  div.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); div.blur(); }});
+}
+
+function updateUndo(){ document.getElementById('btn-undo').disabled = hist.length === 0; }
+function undo(){
+  const h = hist.pop();
+  if(!h) return;
+  if(h.kind === 'ann') { actions.pop(); redrawAll(); }
+  else { actions = h.actions; img.src = h.src; }   // restores pre-crop image; onload redraws
+  updateUndo();
+}
+function clearAll(){ actions = []; hist = hist.filter(h => h.kind !== 'ann'); redrawAll(); updateUndo(); }
+
+/* ---------------- toolbar wiring ---------------- */
+function setTool(name){
+  if(tool==='crop' && name!=='crop') closeCrop();
+  tool = name;
+  ocrMode = (name==='select');
+  canvas.classList.toggle('textmode', ocrMode);
+  canvas.classList.toggle('cropmode', name==='crop');
+  textLayer.classList.toggle('hidden', !ocrMode);
+  document.querySelectorAll('[id^=tool-]').forEach(b=>b.classList.remove('on'));
+  document.getElementById('tool-'+name).classList.add('on');
+  document.getElementById('opt-draw').classList.toggle('hidden', !['pen','rect','arrow','text'].includes(name));
+  document.getElementById('opt-crop').classList.toggle('hidden', name!=='crop');
+  document.getElementById('opt-select').classList.toggle('hidden', name!=='select');
+  if(name==='crop') openCrop();
+}
+document.getElementById('tool-select').onclick = ()=>setTool('select');
+document.getElementById('tool-pen').onclick = ()=>setTool('pen');
+document.getElementById('tool-rect').onclick = ()=>setTool('rect');
+document.getElementById('tool-arrow').onclick = ()=>setTool('arrow');
+document.getElementById('tool-text').onclick = ()=>setTool('text');
+document.getElementById('tool-crop').onclick = ()=>setTool('crop');
+setTool('pen');
+
+document.querySelectorAll('.sw').forEach(s=>{
+  s.onclick = ()=>{
+    document.querySelectorAll('.sw').forEach(x=>x.classList.remove('on'));
+    s.classList.add('on'); color = s.dataset.c;
+  };
+});
+document.getElementById('width-sel').oninput = e=> lineWidth = +e.target.value;
+document.getElementById('btn-undo').onclick = undo;
+document.getElementById('btn-clear').onclick = clearAll;
+document.getElementById('btn-close').onclick = ()=> bridge({action:'close'});
+
+/* ---------------- crop ---------------- */
+const cropEl = document.getElementById('crop');
+const cropBox = document.getElementById('cropBox');
+const cropDim = document.getElementById('cropDim');
+let cr = {x:0,y:0,w:0,h:0};   // image px
+let crRatio = 0;               // 0 = free, else w/h
+
+function layoutCrop(){
+  cropEl.style.width = W+'px'; cropEl.style.height = H+'px';
+  cropBox.style.left = cr.x+'px'; cropBox.style.top = cr.y+'px';
+  cropBox.style.width = cr.w+'px'; cropBox.style.height = cr.h+'px';
+  // handles/border stay constant on screen regardless of the stage scale
+  const k = 1 / (dispScale || 1);
+  cropBox.style.borderWidth = (1.5*k)+'px';
+  cropBox.querySelectorAll('.h').forEach(h=>h.style.transform = `scale(${k})`);
+  cropDim.style.transform = `translateX(-50%) scale(${k})`;
+  cropDim.style.top = (-30*k)+'px';
+  cropDim.textContent = `${Math.round(cr.w)} × ${Math.round(cr.h)}`;
+}
+function openCrop(){
+  cr = {x:0,y:0,w:W,h:H}; crRatio = 0;
+  document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on', c.dataset.r==='0'));
+  cropEl.classList.add('on'); layoutCrop();
+}
+function closeCrop(){ cropEl.classList.remove('on'); }
+function setRatio(r){
+  crRatio = r;
+  document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on', +c.dataset.r===r));
+  if(!r) return;
+  // fit the largest box of this ratio inside the current crop, centered
+  const cx = cr.x+cr.w/2, cy = cr.y+cr.h/2;
+  let w = cr.w, h = w / r;
+  if(h > cr.h){ h = cr.h; w = h * r; }
+  cr = {x:cx-w/2, y:cy-h/2, w, h};
+  layoutCrop();
+}
+document.querySelectorAll('.chip').forEach(c=>c.onclick = ()=>setRatio(+c.dataset.r));
+
+let cdrag = null;
+function cpt(e){ const r = stage.getBoundingClientRect(); return [(e.clientX-r.left)/(dispScale||1),(e.clientY-r.top)/(dispScale||1)]; }
+cropEl.addEventListener('pointerdown', e=>{
+  const hd = e.target.dataset && e.target.dataset.h;
+  if(!hd && e.target !== cropBox) return;
+  cdrag = {h: hd || 'move', p: cpt(e), start: {...cr}};
+  cropEl.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+cropEl.addEventListener('pointermove', e=>{
+  if(!cdrag) return;
+  const [px,py] = cpt(e), dx = px-cdrag.p[0], dy = py-cdrag.p[1], s0 = cdrag.start, MIN = 24;
+  let x1 = s0.x, y1 = s0.y, x2 = s0.x+s0.w, y2 = s0.y+s0.h;
+  const hd = cdrag.h;
+  if(hd==='move'){
+    const nx = Math.max(0, Math.min(W-s0.w, s0.x+dx)), ny = Math.max(0, Math.min(H-s0.h, s0.y+dy));
+    cr = {x:nx, y:ny, w:s0.w, h:s0.h}; layoutCrop(); return;
+  }
+  if(hd.includes('w')) x1 = Math.min(x2-MIN, Math.max(0, s0.x+dx));
+  if(hd.includes('e')) x2 = Math.max(x1+MIN, Math.min(W, s0.x+s0.w+dx));
+  if(hd.includes('n')) y1 = Math.min(y2-MIN, Math.max(0, s0.y+dy));
+  if(hd.includes('s')) y2 = Math.max(y1+MIN, Math.min(H, s0.y+s0.h+dy));
+  if(crRatio){
+    let w = x2-x1, h = y2-y1;
+    if(hd==='n'||hd==='s'){ w = h*crRatio; const cx = (s0.x+s0.w/2); x1 = cx-w/2; x2 = cx+w/2; }
+    else if(hd==='w'||hd==='e'){ h = w/crRatio; const cy = (s0.y+s0.h/2); y1 = cy-h/2; y2 = cy+h/2; }
+    else {
+      if(w/h > crRatio) w = h*crRatio; else h = w/crRatio;
+      if(hd.includes('w')) x1 = x2-w; else x2 = x1+w;
+      if(hd.includes('n')) y1 = y2-h; else y2 = y1+h;
+    }
+    if(x1<0||y1<0||x2>W||y2>H) return;   // would leave the image: ignore this step
+  }
+  cr = {x:x1, y:y1, w:x2-x1, h:y2-y1}; layoutCrop();
+});
+const endCdrag = ()=>{ cdrag = null; };
+cropEl.addEventListener('pointerup', endCdrag);
+cropEl.addEventListener('pointercancel', endCdrag);
+
+function applyCrop(){
+  const x = Math.round(cr.x), y = Math.round(cr.y), w = Math.round(cr.w), h = Math.round(cr.h);
+  if(w < 4 || h < 4) return;
+  if(w === W && h === H){ setTool('pen'); return; }
+  // bake image + annotations into the cropped bitmap
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const octx = out.getContext('2d');
+  octx.drawImage(img, x, y, w, h, 0, 0, w, h);
+  octx.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+  hist.push({kind:'crop', src: img.src, actions: actions, W, H});
+  actions = [];
+  textLayer.innerHTML = ''; window.__ocrFullText = '';
+  closeCrop();
+  setTool('pen');
+  img.src = out.toDataURL('image/png');
+  updateUndo();
+  toast('ครอบตัดแล้ว');
+}
+document.getElementById('crop-apply').onclick = applyCrop;
+document.getElementById('crop-cancel').onclick = ()=> setTool('pen');
+updateUndo();
+
+/* ---------------- export / copy / save ---------------- */
+function flatten(){
+  const out = document.createElement('canvas');
+  out.width = W; out.height = H;
+  const octx = out.getContext('2d');
+  octx.drawImage(img, 0, 0, W, H);
+  octx.drawImage(canvas, 0, 0);
+  return out.toDataURL('image/png').split(',')[1];
+}
+document.getElementById('btn-copy-img').onclick = ()=>{ bridge({action:'copyImage', data:flatten()}); toast('คัดลอกรูปแล้ว'); };
+document.getElementById('btn-save').onclick = ()=>{ bridge({action:'save', data:flatten()}); };
+
+document.getElementById('btn-copy-text').onclick = ()=>{
+  const sel = window.getSelection().toString();
+  const text = sel && sel.trim() ? sel : (window.__ocrFullText || '');
+  if(!text){ toast('ยังไม่พบข้อความ'); return; }
+  bridge({action:'copyText', data:text});
+  toast(sel ? 'คัดลอกข้อความที่เลือกแล้ว' : 'คัดลอกข้อความทั้งหมดแล้ว');
+};
+document.getElementById('btn-ocr-redo').onclick = ()=>{
+  statusEl.textContent = 'กำลังสแกนละเอียด…';
+  bridge({action:'rescan'});
+};
+
+/* ---------------- OCR text layer (called from python) ---------------- */
+window.setOcrText = (words, fullText) => {
+  textLayer.innerHTML = '';
+  window.__ocrFullText = fullText || '';
+  for(const w of words){
+    const span = document.createElement('span');
+    span.textContent = w.text;
+    span.style.left = w.left+'px';
+    span.style.top = w.top+'px';
+    span.style.width = w.width+'px';
+    span.style.height = w.height+'px';
+    span.style.fontSize = Math.max(8, w.height*0.9)+'px';
+    textLayer.appendChild(span);
+  }
+  statusEl.textContent = fullText
+    ? `${W}×${H}px — พบข้อความ ${words.length} คำ (กด "เลือกข้อความ" แล้วลากคลุมเพื่อคัดลอก)`
+    : `${W}×${H}px — ไม่พบข้อความในภาพ`;
+};
+
+/* ---------------- keyboard shortcuts ---------------- */
+window.addEventListener('keydown', e=>{
+  if(e.key==='Escape'){ if(tool==='crop'){ setTool('pen'); return; } bridge({action:'close'}); return; }
+  if(e.key==='Enter' && tool==='crop'){ applyCrop(); e.preventDefault(); return; }
+  if((e.ctrlKey||e.metaKey) && e.key==='z'){ undo(); e.preventDefault(); return; }
+  if((e.ctrlKey||e.metaKey) && e.key==='s'){ document.getElementById('btn-save').click(); e.preventDefault(); return; }
+  if((e.ctrlKey||e.metaKey) && e.key==='c' && !ocrMode){ document.getElementById('btn-copy-img').click(); e.preventDefault(); return; }
+});
+</script>
+</body>
+</html>

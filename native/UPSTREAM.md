@@ -1,0 +1,1 @@
+Shadow native backend derives from caelestia-dots/shell v2.5.0, commit d999d4878ee4cec134168e60d913714566a8cfa6. Original GPL-3.0-only licensing and authorship are retained. This source is compiled separately for the local Shadow Shell build.
