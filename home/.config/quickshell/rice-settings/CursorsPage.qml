@@ -136,6 +136,8 @@ Item {
             }
         }
 
+        DynamicCursors {}
+
         SectionTitle { text: "Themes"; sub: "Hover to preview, click to use. Applies to Hyprland and all apps." }
         Flow {
             id: grid

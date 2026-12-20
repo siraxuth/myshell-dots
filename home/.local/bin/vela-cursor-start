@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Verify actual compositor state. Some hyprpm versions report success on ABI mismatch.
+set -eu
+state="$HOME/.local/state/vela/cursor"
+mkdir -p "$state"
+exec 9>"$XDG_RUNTIME_DIR/vela-cursor-${HYPRLAND_INSTANCE_SIGNATURE}.lock"
+flock -n 9 || exit 0
+exec >"$state/start.log" 2>&1
+loaded() { hyprctl -j plugin list | jq -e 'any(.[]; .name=="dynamic-cursors")' >/dev/null; }
+abi=
+for delay in 0 .2 .5 1 2 3; do
+    sleep "$delay"
+    abi=$(hyprctl -j version | jq -er '.abiHash // empty') && [[ -n "$abi" ]] && break
+done
+[[ "$abi" =~ ^[a-zA-Z0-9_.-]+$ ]] || exit 1
+dir="$HOME/.local/lib/vela/dynamic-cursors/$abi"
+so="$dir/dynamic-cursors.so"
+src="$HOME/.local/share/vela/dynamic-cursors-src"
+manager="/var/cache/hyprpm/$(id -un)"
+enabled() { if [[ ! -f "$manager/dynamic-cursors/state.toml" ]]; then [[ -f "$dir/revision" ]]; return; fi; grep -Eq '^enabled *= *true' "$manager/dynamic-cursors/state.toml"; }
+rebuild() {
+    local header=/usr/include/hyprland/src/version.h tmp
+    grep -Fq "\"${abi%%_*}\"" "$header" || return 1
+    tmp=$(mktemp -d) || return 1
+    trap 'rm -rf -- "$tmp"' EXIT
+    cp -a "$src/." "$tmp/" || return 1
+    nice -n 10 make -s -C "$tmp" -j2 EXTRA_CXXFLAGS=-g0 || return 1
+    mkdir -p "$dir" || return 1
+    install -m755 "$tmp/out/dynamic-cursors.so" "$so.new" && mv "$so.new" "$so"
+}
+# Load the matching fallback before hyprpm if its headers are stale.
+if enabled && ! loaded && [[ -f "$so" ]] && { [[ -f "$dir/revision" ]] || ! cmp -s "$manager/headersRoot/include/hyprland/src/version.h" /usr/include/hyprland/src/version.h; }; then
+    hyprctl plugin load "$so" || true
+fi
+/usr/bin/hyprpm reload || true
+if enabled && ! loaded; then
+    if [[ ! -f "$so" && -f "$src/Makefile" ]]; then
+        (rebuild) || echo "Local rebuild failed"
+    fi
+    if [[ -f "$so" ]] && ! loaded; then hyprctl plugin load "$so" || true; fi
+fi
+if enabled && ! loaded; then
+    notify-send "Dynamic Cursors" "Plugin failed to load. See $state/start.log" || true
+    exit 1
+fi
+hyprctl plugin list

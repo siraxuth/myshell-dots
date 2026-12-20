@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Dynamic Cursors preferences and per-ABI local builds for Hyprland."""
+import fcntl, json, math, os, re, shutil, subprocess, sys, tempfile, tomllib
+from pathlib import Path
+
+home = Path.home()
+state = home / '.local/state/vela/cursor'
+state.mkdir(parents=True, exist_ok=True)
+settings = home / '.config/hypr/vela-cursor-values.lua'
+repo = 'https://github.com/virtcode/hypr-dynamic-cursors'
+fields = {}
+def field(key, label, default, bounds=None, desc=''):
+    fields[key] = dict(key=key, label=label, default=default, bounds=bounds, desc=desc)
+
+field('enabled','Dynamic effects',True)
+field('mode','Motion','tilt',['tilt','rotate','stretch','none'])
+field('threshold','Minimum angle',2,[0,45,1,'°'])
+field('ignore_warps','Ignore pointer jumps',True,None,'Skip automatic moves when switching windows')
+field('shake.enabled','Shake to find',True)
+field('shake.threshold','Detection threshold',3.0,[0.5,20,0.5,''],'Lower values trigger more easily')
+field('shake.base','Starting size',3.5,[1,10,0.1,'×'])
+field('shake.limit','Maximum size',3.5,[0,20,0.1,'×'],'0 removes the size limit')
+field('shake.speed','Growth per second',20.0,[0,40,0.5,'×'])
+field('shake.influence','Shake intensity',0.0,[0,2,0.1,''])
+field('shake.timeout','Hold duration',2000,[0,10000,100,' ms'])
+field('shake.effects','Motion while shaking',False)
+field('shake.ipc','Send shake events',False,None,'Notify apps listening to Hyprland IPC')
+for mode in ('tilt','stretch'):
+    field(mode+'.activation','Response','negative_quadratic',['linear','quadratic','negative_quadratic'])
+    field(mode+'.limit','Full effect speed',5000 if mode=='tilt' else 3000,[100,15000,100,' px/s'])
+    field(mode+'.window','Smoothing',100,[10,600,10,' ms'])
+field('tilt.full','Maximum tilt',60,[0,90,1,'°'])
+field('rotate.length','Rotation length',20,[1,150,1,' px'])
+field('rotate.offset','Angle offset',0.0,[-180,180,1,'°'])
+field('hyprcursor.enabled','High-resolution shapes',True)
+field('hyprcursor.nearest','Pixel scaling',1,[0,1,2])
+field('hyprcursor.resolution','Texture size',-1,[-1,512,1,' px'],'−1 sizes the texture automatically')
+field('hyprcursor.fallback','Fallback shape','clientside',['clientside','default','pointer','text','crosshair','wait'])
+field('hw_debug','Hardware diagnostics',False,None,'For troubleshooting cursor rendering only')
+
+def run(*args, timeout=10):
+    p=subprocess.run(args,text=True,capture_output=True,timeout=timeout)
+    if p.returncode:
+        raise RuntimeError((p.stderr or p.stdout or 'Command failed')[-300:])
+    return p.stdout.strip()
+
+def hypr(*args):
+    return json.loads(run('hyprctl','-j',*args))
+
+def loaded():
+    return any(x['name']=='dynamic-cursors' for x in hypr('plugin','list'))
+
+def values():
+    data={k:v['default'] for k,v in fields.items()}
+    if settings.exists():
+        data.update(json.loads(settings.read_text().splitlines()[0][3:]))
+    return data
+
+def write(data):
+    nested={}
+    for k,v in data.items():
+        f=fields[k]
+        b=f['bounds']
+        if type(v) is not type(f['default']) and not (type(v)==int and type(f['default'])==float):
+            raise ValueError('Invalid type: '+k)
+        if b and (v not in b if len(b)!=4 or isinstance(b[0],str) else not b[0]<=v<=b[1]):
+            raise ValueError('Out of range: '+k)
+        if k=='hyprcursor.resolution' and 0<=v<8:
+            raise ValueError('Use −1 or at least 8 px')
+        a,sep,z=k.partition('.')
+        if sep: nested.setdefault(a,{})[z]=v
+        else: nested[a]=v
+    def lua(x):
+        if isinstance(x,dict):
+            return '{'+','.join(k+'='+lua(v) for k,v in x.items())+'}'
+        return json.dumps(x,allow_nan=False)
+    settings.parent.mkdir(parents=True,exist_ok=True)
+    tmp=settings.with_suffix('.tmp')
+    tmp.write_text('-- '+json.dumps(data)+'\nreturn '+lua(nested)+'\n')
+    tmp.replace(settings)
+
+def apply(data):
+    previous=values()
+    write(data)
+    if not loaded(): return 'Saved for the next plugin start'
+    try:
+        run('hyprctl','reload')
+        import time
+        time.sleep(.18)
+        for key,value in data.items():
+            if value==previous[key]: continue
+            obj=hypr('getoption','plugin:dynamic_cursors:'+key.replace('.',':'))
+            actual=next((obj[x] for x in ['int','bool','str','float'] if x in obj),None)
+            if actual!=value and not (type(value)==float and actual is not None and math.isclose(actual,value,abs_tol=.0001)):
+                raise RuntimeError('Could not apply '+key)
+    except Exception:
+        write(previous)
+        run('hyprctl','reload')
+        raise
+    return 'Settings applied'
+
+def build(version,dest,force):
+    header=Path('/usr/include/hyprland/src/version.h').read_text()
+    if '"'+version['commit']+'"' not in header:
+        raise RuntimeError('Log out and back in to match the installed Hyprland headers')
+    with tempfile.TemporaryDirectory(dir=state) as tmp:
+        src=Path(tmp)/'source'
+        run('git','clone','--quiet',repo,str(src),timeout=100)
+        pins=dict(tomllib.loads((src/'hyprpm.toml').read_text())['repository']['commit_pins'])
+        ref=pins.get(version['commit'],'HEAD')
+        run('git','-C',str(src),'checkout','--quiet','--detach',ref)
+        revision=run('git','-C',str(src),'rev-parse','HEAD')
+        so=dest/'dynamic-cursors.so'
+        marker=dest/'revision'
+        if not force and so.exists() and marker.exists() and marker.read_text().strip()==revision:
+            return 'Up to date · '+revision[:8]
+        with (state/'build.log').open('w') as log:
+            result=subprocess.run(['nice','-n','10','make','-C',str(src),'-j2','EXTRA_CXXFLAGS=-g0'],stdout=log,stderr=subprocess.STDOUT,timeout=600)
+        if result.returncode:
+            raise RuntimeError('Build failed. Previous version kept. See ~/.local/state/vela/cursor/build.log')
+        dest.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(src/'out/dynamic-cursors.so',dest/'candidate.so')
+        if so.exists(): shutil.copy2(so,dest/'previous.so')
+        (dest/'candidate.so').replace(so)
+        marker.write_text(revision+'\n')
+        if loaded():
+            return 'Built '+revision[:8]+' · Log out and back in to activate'
+        run(str(home/'.local/bin/vela-cursor-start'),timeout=600)
+        if not loaded(): raise RuntimeError('Built but not loaded. Check start.log')
+        return 'Loaded '+revision[:8]
+
+def main():
+    version=hypr('version')
+    abi=version['abiHash']
+    if not re.fullmatch('[a-zA-Z0-9_.-]+',abi): raise ValueError('Unknown Hyprland ABI')
+    dest=home/'.local/lib/vela/dynamic-cursors'/abi
+    cmd=sys.argv[1]
+    message=''
+    if cmd=='init': write(values())
+    elif cmd=='save':
+        data=values()
+        for key,v in json.loads(sys.argv[2]).items():
+            if key not in fields: raise ValueError('Unknown setting')
+            data[key]=v
+        message=apply(data)
+    elif cmd=='reset': message=apply({k:v['default'] for k,v in fields.items()})
+    elif cmd in ('update','rebuild'): message=build(version,dest,cmd=='rebuild')
+    elif cmd=='load':
+        run(str(home/'.local/bin/vela-cursor-start'),timeout=600)
+        if not loaded(): raise RuntimeError('Not loaded. Check ~/.local/state/vela/cursor/start.log')
+        message='Plugin loaded'
+    elif cmd=='test':
+        response=run('hyprctl','dispatch','hl.plugin.dynamic_cursors.dsp_magnify({duration=1600,size=3.5})')
+        if response!='ok': raise RuntimeError(response)
+    elif cmd!='state': raise ValueError('Unknown command')
+    revision=dest/'revision'
+    print(json.dumps(dict(fields=list(fields.values()),values=values(),loaded=loaded(),version=version['version'],revision=revision.read_text().strip()[:8] if revision.exists() else '',message=message)))
+
+if __name__=='__main__':
+    try:
+        with (state/'settings.lock').open('w') as lock:
+            if sys.argv[1]!='state': fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            main()
+    except Exception as e:
+        print(json.dumps({'error':str(e)}))
+        sys.exit(1)
