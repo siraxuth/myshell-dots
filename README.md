@@ -49,11 +49,21 @@ cd myshell-dots
 
 The installer builds the native modules and Rust helper before deploying. It backs up replaced files under `~/.local/state/vela/backups/`, keeps existing preferences under `~/.config/rice/`, and installs the shell, settings and tools under `~/.config/quickshell/` and `~/.local/`. Use a standard home path without spaces. Build with `JOBS=1 ./install.sh` on low-memory machines.
 
+### Vela Picker
+
+One Rust/GTK4 process handles both floating panels. Search in Thai or English, pick a category and skin tone, or right-click an emoji to star it. **Keep open** copies each choice without changing focus. With it off, **Auto paste** sends Ctrl+V only if the original window regains focus. Shift+Enter copies only. Escape or the same shortcut closes the panel. Use arrows, scrolling or Page Up/Down to browse.
+
+Clipboard history comes from `cliphist`. If your session has no history service, start `wl-paste --type text --watch cliphist store` and `wl-paste --type image --watch cliphist store` at login. This records clipboard contents to disk, including sensitive text. The picker reads history on demand and drops it on close.
+
+Emoji data comes from [Unicode Emoji 17](https://unicode.org/Public/17.0.0/emoji/emoji-test.txt) and [CLDR 48 annotations](https://github.com/unicode-org/cldr/tree/release-48/common/annotations) under the [Unicode license](native/picker/LICENSE-Unicode).
+
 ### Keyboard shortcuts
 
 | Keys with the Lua include | Action | Command |
 | --- | --- | --- |
 | Alt + Space | Launcher | `vela launcher` |
+| Super + . | Emoji picker | `vela-picker emoji` |
+| Super + V | Clipboard history | `vela-picker clipboard` |
 | Super + Alt + D | Dashboard | `vela dashboard` |
 | Super + Alt + M | Settings | `vela settings` |
 | Super + Shift + W | Wallpaper search | `vela wallpaper` |

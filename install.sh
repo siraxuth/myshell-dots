@@ -14,7 +14,7 @@ for arg in "$@"; do
   esac
 done
 echo "Vela Shell • user install in $HOME"
-echo "Build Qt modules and Rust capture, back up replaced files, preserve preferences."
+echo "Build Qt modules and Rust capture and picker, back up replaced files, preserve preferences."
 echo "Install packages: $pkg   Link Hyprland Lua: $hook"
 if $dry; then exit 0; fi
 [[ $EUID != 0 ]] || { echo 'Run as your desktop user.' >&2; exit 1; }
@@ -38,6 +38,8 @@ cmake --build "$build/qt" -j "${JOBS:-2}"
 cmake --install "$build/qt"
 CARGO_TARGET_DIR="$build/rust" cargo build --release --locked --manifest-path home/.config/quickshell/rice-desktop/ported/backend/shadow-capture/Cargo.toml
 install -Dm755 "$build/rust/release/shadow-capture" "$stage/.local/bin/shadow-capture"
+CARGO_TARGET_DIR="$build/rust" cargo build --release --locked -j "${JOBS:-2}" --manifest-path native/picker/Cargo.toml
+install -Dm755 "$build/rust/release/vela-picker" "$stage/.local/bin/vela-picker"
 mkdir -p "$stage/.local/lib/shadow-shell"
 cc -shared -fPIC -O2 native/notification-layer.c -ldl -o "$stage/.local/lib/shadow-shell/notification-layer.so"
 envdir="$HOME/.local/share/shadow-shell/theme-env"

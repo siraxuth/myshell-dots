@@ -1,0 +1,16 @@
+window { background: #16191f; color: #edf1f6; font: 14px "Noto Sans"; }
+.panel { padding: 18px; }
+.title { font-size: 21px; font-weight: 750; }
+.muted { font-size: 12px; color: #aab6c6; }
+button, entry, dropdown { border: none; box-shadow:none; background-image:none; border-radius: 11px; }
+button, dropdown { background: #272d37; color: #e8eef8; padding: 6px 11px; }
+button:hover { background:#374553; }
+button:focus-visible, entry:focus-within { outline: 2px solid #7edbc8; outline-offset: -2px; }
+entry { padding: 6px 13px; background:#222831; color:white; caret-color:#8fe9d7; }
+button.tile { background:#20252e; padding: 2px; min-width: 48px; min-height: 45px; font: 25px "Noto Color Emoji"; }
+button.clip { background:#212630; padding: 6px 12px; min-height: 37px; }
+button.tile:hover, button.clip:hover, button.selected { background:#344954; }
+button.star { box-shadow: inset 0 -2px #ffcd78; }
+.accent { color:#94e9d6; font-weight: bold; }
+checkbutton { font-size:13px; }
+popover contents { background: #232934; color:white; }

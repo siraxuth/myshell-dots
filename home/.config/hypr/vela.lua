@@ -11,3 +11,11 @@ for keys, action in pairs({
 }) do
     hl.bind(keys, hl.dsp.exec_cmd(bin .. "vela " .. action))
 end
+hl.window_rule({
+    name = "vela-picker",
+    match = { class = "^io[.]vela[.]Picker$" },
+    float = true, center = true, opaque = true, no_anim = true,
+})
+hl.on("hyprland.start", function() hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/vela-picker background") end)
+hl.bind("SUPER + PERIOD", hl.dsp.exec_cmd(bin .. "vela-picker emoji"))
+hl.bind("SUPER + V", hl.dsp.exec_cmd(bin .. "vela-picker clipboard"))

@@ -44,3 +44,5 @@ noto-fonts-emoji
 gtk-layer-shell
 imagemagick
 swaync
+gtk4
+cliphist

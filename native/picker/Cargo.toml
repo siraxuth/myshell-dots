@@ -1,0 +1,12 @@
+[package]
+name="vela-picker"
+version="0.1.0"
+edition="2021"
+[dependencies]
+gtk={package="gtk4",version="0.11"}
+serde_json="1"
+[profile.release]
+opt-level=0
+strip=true
+[profile.release.package.vela-picker]
+opt-level=3
