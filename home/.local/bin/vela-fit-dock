@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Keep visible floating clients clear of this output's dock."""
+import json
+import re
+import subprocess
+import sys
+
+def query(name):
+    return json.loads(subprocess.check_output(['hyprctl','-j',name], timeout=3))
+
+def bounds(m, edge, depth):
+    width,height=m['width'],m['height']
+    if m['transform'] % 2:
+        width,height=height,width
+    # Hyprland reports left, top, right, bottom in the Lua-era monitor API.
+    left,top,right,bottom=m['reserved']
+    margins=dict(top=top,right=right,bottom=bottom,left=left)
+    margins[edge]=max(margins[edge],depth+5)
+    return (m['x']+margins['left']+4,m['y']+margins['top']+4,
+            m['x']+round(width/m['scale'])-margins['right']-4,
+            m['y']+round(height/m['scale'])-margins['bottom']-4)
+
+def fit(c, rect, edge):
+    x,y=c['at']
+    w,h=c['size']
+    l,t,r,b=rect
+    if not dict(left=x<l,top=y<t,right=x+w>r,bottom=y+h>b)[edge]:
+        return []
+    if r-l<100 or b-t<80 or x>=r or y>=b or x+w<=l or y+h<=t:
+        return []
+    nw,nh=min(w,r-l),min(h,b-t)
+    nx,ny=max(l,min(x,r-nw)),max(t,min(y,b-nh))
+    actions=[]
+    if (nw,nh)!=(w,h): actions.append(('resize',nw,nh))
+    if (nx,ny)!=(x,y): actions.append(('move',nx,ny))
+    return actions
+
+def main(output,edge,depth):
+    m=next((m for m in query('monitors') if m['name']==output),None)
+    if not m: return
+    ws=m['specialWorkspace'].get('id') or m['activeWorkspace']['id']
+    clients=[c for c in query('clients') if c['monitor']==m['id'] and c['workspace']['id']==ws and c['mapped'] and not c['hidden']]
+    if any(c['fullscreen']>=2 for c in clients): return
+    rect=bounds(m,edge,int(depth))
+    for c in clients:
+        addr=c['address']
+        if not c['floating'] or c['fullscreen'] or c['pinned'] or not re.fullmatch('0x[0-9a-fA-F]+',addr): continue
+        for op,x,y in fit(c,rect,edge):
+            subprocess.run(['hyprctl','dispatch',f'hl.dsp.window.{op}({{x={x},y={y},relative=false,window="address:{addr}"}})'],timeout=3,check=True)
+if __name__=='__main__':
+    main(*sys.argv[1:])

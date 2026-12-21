@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import Quickshell.Services.Mpris
 import QtQuick
 import QtQuick.Effects
@@ -19,7 +20,49 @@ PanelWindow {
     readonly property bool vert: edge === "left" || edge === "right"
     readonly property var state: Services.ShellState.forScreen(screen)
     readonly property var parts: Services.ShellState.componentsFor(screen)
-    Services.ShellState.ComponentRef { screen: dock.screen; slot: "dockPanel"; component: dock }
+    Binding {
+        target: dock.parts
+        property: "dockPanel"
+        value: dock
+        when: !!dock.parts
+    }
+    readonly property var workspace: monitor?.activeWorkspace
+    readonly property bool fullscreenHere: !!(workspace?.lastIpcObject?.hasfullscreen ||
+        workspace?.toplevels.values.some(t => Number(t.lastIpcObject?.fullscreen) >= 2) ||
+        parts?.rootWindow?.hasFullscreen)
+    readonly property bool needsSpace: dc.enabled === true && (held || shown) && !fullscreenHere
+    Connections {
+        target: Hyprland
+        enabled: dock.dc.enabled === true
+        function onRawEvent(event: HyprlandEvent): void {
+            if (["fullscreen","workspace","workspacev2","movewindow","movewindowv2","activespecial","closewindow","changefloatingmode","openwindow"].includes(event.name))
+                settle.restart()
+        }
+    }
+    Timer {
+        id: settle
+        interval: 100
+        onTriggered: {
+            Hyprland.refreshWorkspaces()
+            Hyprland.refreshToplevels()
+            Hyprland.refreshMonitors()
+            if (dock.needsSpace) fit.restart()
+        }
+    }
+    Timer {
+        id: fit
+        interval: 160
+        onTriggered: {
+            if (!dock.needsSpace || !dock.screen) return
+            const floating = dock.workspace?.toplevels.values.some(t => t.lastIpcObject?.floating)
+            if (!floating && !dock.monitor?.lastIpcObject?.specialWorkspace?.name) return
+            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/vela-fit-dock",
+                dock.screen.name, dock.edge, String(dock.depth)])
+        }
+    }
+    onNeedsSpaceChanged: if (needsSpace) fit.restart()
+    onDepthChanged: if (needsSpace) fit.restart()
+    Component.onCompleted: if (needsSpace) fit.restart()
     readonly property bool standalone: dc.hideTaskbar === true
     readonly property bool joined: dc.layout === "joined" && !besideTaskbar
     readonly property int depth: joined ? 68 : 76
@@ -31,7 +74,7 @@ PanelWindow {
     readonly property bool launcherOpen: !!(parts?.panels?.launcher?.shouldBeActive || parts?.panels?.launcher?.visible)
     readonly property bool dashboardOpen: !!(state?.dashboard || parts?.rootWindow?.shadowDashboard?.open)
     readonly property bool keepDashboard: dc.keepDashboard !== false
-    readonly property bool blocked: !!((launcherOpen && !floatingLauncher) || (dashboardOpen && !keepDashboard) || state?.session || state?.liveWallpaper || state?.capture || parts?.rootWindow?.hasFullscreen)
+    readonly property bool blocked: !!((launcherOpen && !floatingLauncher) || (dashboardOpen && !keepDashboard) || state?.session || state?.liveWallpaper || state?.capture || fullscreenHere)
     function dismissPanels() {
         if (state) { state.launcher = false; state.dashboard = false }
         parts?.rootWindow?.shadowDashboard.close()
@@ -47,7 +90,7 @@ PanelWindow {
     readonly property bool held: !autoHide || pinned
     readonly property bool shown: !blocked && (held || hovering || (launcherOpen && floatingLauncher) || (dashboardOpen && keepDashboard))
     onBlockedChanged: if (blocked) hovering = false
-    onEdgeChanged: hovering = false
+    onEdgeChanged: { hovering = false; if (needsSpace) fit.restart() }
     readonly property int available: vert ? screen.height : screen.width
     readonly property int limit: Math.max(110, available - 2*Math.max(leftWing.extent,rightWing.extent) - sweep*2 - 48)
     readonly property var players: !visible || dc.media === false ? [] :
@@ -151,7 +194,7 @@ PanelWindow {
         if (name.startsWith("file:")) return name
         return Quickshell.iconPath(name, true)
     }
-    visible: dc.enabled === true
+    visible: dc.enabled === true && !fullscreenHere
     color: "transparent"
     anchors { bottom: edge === "bottom"; top: edge === "top"; left: edge === "left"; right: edge === "right" }
     implicitWidth: vert ? depth : (standalone ? screen.width : bar.width)

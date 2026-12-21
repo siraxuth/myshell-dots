@@ -16,7 +16,7 @@ Scope {
     readonly property string position: bar.position
     readonly property var dock: ShellState.componentsFor(screen)?.dockPanel
     function reserve(edge, base) {
-        return dock?.visible && dock.joined && dock.held && dock.edge === edge ? Math.max(base, dock.depth + 5) : base;
+        return dock?.needsSpace && (dock.joined || !dock.held) && dock.edge === edge ? Math.max(base, dock.depth + 5) : base;
     }
 
     ExclusionZone {
