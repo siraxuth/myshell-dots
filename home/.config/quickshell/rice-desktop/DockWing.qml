@@ -42,7 +42,7 @@ Item {
         color: wing.dock.panelColor
     }
     DockCurve {
-        visible: wing.dock.joined
+        visible: wing.dock.joined && !wing.dock.merged
         anchors.fill: parent
         edge: wing.dock.edge
         fill: wing.dock.panelColor

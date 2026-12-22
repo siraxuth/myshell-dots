@@ -216,16 +216,25 @@ PanelWindow {
     readonly property var dashboardPanel: parts?.rootWindow?.shadowDashboard
     readonly property bool reserveDashboard: !!(dashboardPanel?.edgeOn && dashboardPanel.pos === edge && !besideTaskbar && !blocked)
     readonly property bool sensorHovered: sensorHover.hovered || barHover.hovered
-    BackgroundEffect.blurRegion: glassBlur && shown && dc.background !== false ? dockBlur : null
+    readonly property bool merged: linked && joined && !!parts?.rootWindow
+    readonly property bool paintFrame: merged && visible && shown && dc.background !== false
+    readonly property rect middleBox: frameBox(bar, sweep, false)
+    readonly property rect startBox: frameBox(leftWing, 20, true)
+    readonly property rect endBox: frameBox(rightWing, 20, true)
+    function frameBox(panel, inset, wing) {
+        if (!paintFrame || !panel.visible) return Qt.rect(0,0,0,0)
+        const x = edge === "right" ? screen.width - width : vert ? 0 : (screen.width-width)/2
+        const y = edge === "bottom" ? screen.height - height : vert ? (screen.height-height)/2 : 0
+        const lead = wing && panel.start ? 0 : inset
+        const trim = wing ? inset : inset*2
+        return Qt.rect(Math.round(x+panel.x+(vert ? 0 : lead)), Math.round(y+panel.y+(vert ? lead : 0)),
+            panel.width-(vert ? 0 : trim), panel.height-(vert ? trim : 0))
+    }
+    BackgroundEffect.blurRegion: !merged && glassBlur && shown && dc.background !== false ? dockBlur : null
     function blurBounds(panel, inset) {
         const dx = vert ? 0 : inset, dy = vert ? inset : 0
-        // The frame behind this surface already blurs the outermost strip.
-        const strip = dock.joined ? dock.seam : 0
-        return panel.visible ? Qt.rect(
-            Math.round(panel.x) + dx + (edge === "left" ? strip : 0),
-            Math.round(panel.y) + dy + (edge === "top" ? strip : 0),
-            Math.max(0, Math.round(panel.width) - 2*dx - (vert ? strip : 0)),
-            Math.max(0, Math.round(panel.height) - 2*dy - (vert ? 0 : strip))) : Qt.rect(0,0,0,0)
+        return panel.visible ? Qt.rect(Math.round(panel.x) + dx, Math.round(panel.y) + dy,
+            Math.max(0, Math.round(panel.width) - 2*dx), Math.max(0, Math.round(panel.height) - 2*dy)) : Qt.rect(0,0,0,0)
     }
     Region {
         id: dockBlur
@@ -303,7 +312,7 @@ PanelWindow {
         border.color: "#25ffffff"
         DockCurve {
             anchors.fill: parent
-            visible: dock.joined
+            visible: dock.joined && !dock.merged
             edge: dock.edge
             sweep: dock.sweep
             inset: dock.seam

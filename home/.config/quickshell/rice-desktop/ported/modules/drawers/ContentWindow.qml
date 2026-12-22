@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../.." as Shadow
 import QtQuick.Controls
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -44,7 +43,6 @@ StyledWindow {
     readonly property real sdfBorderOffset: 2 * fsTransitionProg // SDFs joins are not exact, so offset by 2px to ensure nothing shows
     readonly property real borderThickness: contentItem.Config.border.thickness * (1 - fsTransitionProg)
     readonly property real borderRounding: contentItem.Config.border.rounding * (1 - fsTransitionProg)
-    readonly property real shadowOpacity: 0.7 * (1 - fsTransitionProg)
     readonly property real borderLayoutThickness: hasFullscreen ? 0 : contentItem.Config.border.thickness
 
     readonly property bool notificationBackdropActive: NotificationPanelState.visible && NotificationPanelState.monitorName === root.screen.name
@@ -123,6 +121,18 @@ StyledWindow {
             width: BarPosition.isRight(bar.position) ? glassRegion.barWidth : glassRegion.edge
             x: root.width - width
             height: root.height
+        }
+        Region {
+            readonly property rect box: root.frameBlur ? root.dockPanel.middleBox : Qt.rect(0,0,0,0)
+            x: box.x; y: box.y; width: box.width; height: box.height
+        }
+        Region {
+            readonly property rect box: root.frameBlur ? root.dockPanel.startBox : Qt.rect(0,0,0,0)
+            x: box.x; y: box.y; width: box.width; height: box.height
+        }
+        Region {
+            readonly property rect box: root.frameBlur ? root.dockPanel.endBox : Qt.rect(0,0,0,0)
+            x: box.x; y: box.y; width: box.width; height: box.height
         }
         Region {
             readonly property rect bounds: panels.launcherRect
@@ -253,12 +263,8 @@ StyledWindow {
         anchors.fill: parent
         // The SDF shader outputs its own antialiasing alpha. Fade the background only.
         opacity: root.linked ? root.dockPanel.glassOpacity : 1
-        layer.enabled: false
-        layer.effect: MultiEffect {
-            shadowEnabled: false
-            blurMax: 15
-            shadowColor: Qt.alpha(Colours.palette.m3shadow, Math.max(0, root.shadowOpacity))
-        }
+        // Composite the overlapping shapes before applying translucent color once.
+        layer.enabled: !!root.dockPanel?.paintFrame && opacity < 1
 
         BlobGroup {
             id: blobGroup
@@ -278,6 +284,30 @@ StyledWindow {
             borderBottom: (BarPosition.isBottom(bar.position) ? bar.implicitHeight : root.borderThickness) - anchors.margins - root.sdfBorderOffset
         }
 
+        BlobRect {
+            group: blobGroup
+            deformScale: 0
+            readonly property rect box: root.dockPanel?.middleBox ?? Qt.rect(0,0,0,0)
+            x: box.x; y: box.y
+            implicitWidth: box.width; implicitHeight: box.height
+            radius: Math.min(26, root.dockPanel?.sweep ?? 22)
+        }
+        BlobRect {
+            group: blobGroup
+            deformScale: 0
+            readonly property rect box: root.dockPanel?.startBox ?? Qt.rect(0,0,0,0)
+            x: box.x; y: box.y
+            implicitWidth: box.width; implicitHeight: box.height
+            radius: 20
+        }
+        BlobRect {
+            group: blobGroup
+            deformScale: 0
+            readonly property rect box: root.dockPanel?.endBox ?? Qt.rect(0,0,0,0)
+            x: box.x; y: box.y
+            implicitWidth: box.width; implicitHeight: box.height
+            radius: 20
+        }
         BlobRect {
             group: blobGroup
             deformScale: 0
