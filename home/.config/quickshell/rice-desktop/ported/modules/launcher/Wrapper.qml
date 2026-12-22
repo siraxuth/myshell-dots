@@ -18,11 +18,13 @@ Item {
     readonly property bool floating: !!(dock?.visible || dock?.launcherBlur)
     readonly property bool blur: floating && dock.launcherBlur
     readonly property bool curved: !!(dock?.visible && dock.joined && dock.dc.launcherMode === "classic")
+    readonly property bool fused: curved && dock.paintFrame
+    readonly property real progress: Math.max(0, Math.min(1, 1 - offsetScale))
     readonly property real flare: curved ? Math.min(26, dock.sweep) : 0
     readonly property string launchEdge: floating && dock.visible ? dock.edge : "bottom"
     readonly property bool sideDock: launchEdge === "left" || launchEdge === "right"
     readonly property real clearance: floating ? (dock.visible ? dock.depth + (curved ? -panels.borderThickness - 1 : 14) : 14) : 0
-    readonly property real launchGap: floating ? clearance - (curved ? 48 : 24) * offsetScale : 0
+    readonly property real launchGap: floating ? clearance - (curved ? 0 : 24) * offsetScale : 0
     readonly property real maxHeight: {
         let max = parent.height + Tokens.padding.extraLarge - clearance - (floating ? 36 : 0);
         if (screenState.dashboard)
@@ -44,12 +46,16 @@ Item {
     anchors.bottomMargin: floating ? launchGap : slideOffset
     implicitHeight: content.implicitHeight
     implicitWidth: content.implicitWidth || 630 // Hard coded fallback for first open
-    opacity: 1 - offsetScale
+    // Reveal from the dock edge, keeping the search field clear of its icons.
+    width: implicitWidth * (curved && sideDock ? progress : 1)
+    height: implicitHeight * (curved && !sideDock ? progress : 1)
+    clip: fused
+    opacity: curved ? 1 : progress
 
     Component.onCompleted: Qt.callLater(() => Apps) // Load apps on init
 
     Behavior on offsetScale {
-        Anim {}
+        Anim { type: root.curved ? Anim.FastEffects : Anim.DefaultSpatial }
     }
 
     Rectangle {
@@ -62,7 +68,7 @@ Item {
     }
     // Draw in bottom-edge coordinates, then rotate to the current output edge.
     Canvas {
-        visible: root.curved
+        visible: root.curved && !root.fused
         anchors.centerIn: parent
         width: root.width + (root.sideDock ? 0 : 2 * root.flare)
         height: root.height + (root.sideDock ? 2 * root.flare : 0)
@@ -101,8 +107,9 @@ Item {
     Loader {
         id: content
 
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: root.launchEdge === "left" ? 0 : root.launchEdge === "right" ? root.width - width : (root.width - width) / 2
+        y: root.launchEdge === "bottom" ? root.height - height : 0
+        opacity: root.curved ? Math.max(0, (root.progress - 0.22) / 0.78) : 1
 
         active: root.shouldBeActive || root.visible
 

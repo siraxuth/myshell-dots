@@ -343,8 +343,13 @@ StyledWindow {
             id: launcherBg
 
             panel: panels.launcher
-            implicitWidth: panels.launcher.floating ? 0 : panel.width
-            implicitHeight: panels.launcher.floating ? 0 : panel.height
+            // Merge into the same SDF as the dock, behind the icon row.
+            readonly property bool fused: panels.launcher.fused && panel.visible
+            readonly property real overlap: fused ? 28 : 0
+            x: geometry.x - (panels.launcher.launchEdge === "left" ? overlap : 0)
+            y: geometry.y - (panels.launcher.launchEdge === "top" ? overlap : 0)
+            implicitWidth: fused ? panel.width + (panels.launcher.sideDock ? overlap : 0) : panels.launcher.floating ? 0 : panel.width
+            implicitHeight: fused ? panel.height + (panels.launcher.sideDock ? 0 : overlap) : panels.launcher.floating ? 0 : panel.height
             deformAmount: panels.launcher.floating ? 0 : 0.1
         }
 

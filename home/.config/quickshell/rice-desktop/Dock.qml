@@ -301,11 +301,14 @@ PanelWindow {
         }
         anchors.centerIn: parent
         readonly property var launcher: dock.parts?.panels?.launcher
-        property real shoulderSpan: launcher?.curved && dock.launcherOpen
-            ? Math.min(dock.limit, (dock.vert ? launcher.height : launcher.width) + 2 * launcher.flare + 44) : 0
-        Behavior on shoulderSpan { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        width: dock.vert ? (dock.joined ? dock.depth : 60) : Math.max(row.implicitWidth + 20, shoulderSpan) + 2*dock.sweep
-        height: dock.vert ? Math.max(row.implicitHeight + 20, shoulderSpan) + 2*dock.sweep : (dock.joined ? dock.depth : 60)
+        readonly property real naturalSpan: (dock.vert ? row.implicitHeight : row.implicitWidth) + 20
+        readonly property real shoulderSpan: {
+            if (!launcher?.curved || !dock.launcherOpen) return naturalSpan
+            const target = Math.min(dock.limit, (dock.vert ? launcher.implicitHeight : launcher.implicitWidth) + 2 * launcher.flare + 44)
+            return naturalSpan + Math.max(0, target - naturalSpan) * launcher.progress
+        }
+        width: dock.vert ? (dock.joined ? dock.depth : 60) : shoulderSpan + 2*dock.sweep
+        height: dock.vert ? shoulderSpan + 2*dock.sweep : (dock.joined ? dock.depth : 60)
         radius: dock.joined ? 0 : 20
         color: dock.joined ? "transparent" : dock.panelColor
         border.width: dock.joined || dock.dc.background === false ? 0 : 1
