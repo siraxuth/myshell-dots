@@ -106,7 +106,7 @@ Item {
             Btn { icon: ""; text: "Open panel"; onClicked: page.tool("panel") }
         }
 
-        SectionTitle { text: "Popup shape"; sub: "Join the screen frame or leave space around each alert." }
+        SectionTitle { text: "Popup shape"; sub: "Alerts float automatically in fullscreen or when the frame is hidden." }
         SegRow {
             label: "Attachment"
             desc: "Curve connects both ends of the stack"

@@ -18,6 +18,23 @@ Scope {
     Background {}
     Drawers {}
     AreaPicker {}
+
+    // SwayNC places new popups on the focused output.
+    readonly property var frameWindow: ShellState.componentsForActive()?.rootWindow ?? null
+    readonly property bool detached: frameWindow?.borderLayoutThickness === 0
+    onDetachedChanged: frameSync.restart()
+    onFrameWindowChanged: frameSync.restart()
+    Process { id: frameWriter }
+    Timer {
+        id: frameSync
+        interval: 60
+        onTriggered: {
+            if (!frameWindow) return;
+            if (frameWriter.running) { restart(); return; }
+            frameWriter.command = [Quickshell.env("HOME") + "/.local/bin/rice-notify", "frame", detached ? "off" : "on"];
+            frameWriter.running = true;
+        }
+    }
     IpcHandler {
         target: "importedUi"
         function session(): void { const s = ShellState.forActive(); if (s) { s.osd = false; s.session = !s.session; } }

@@ -800,6 +800,19 @@ def popup_geometry(c, match, acc):
         rules.append(f"{card} {{ border-top-{side}-radius: 0; border-bottom-{side}-radius: 0; }}")
     rules.append(f"{near} .notification-background .notification {{ border-{edge}-left-radius: 0; border-{edge}-right-radius: 0; }}")
     if curve:
+        # Keep one continuous outer surface and put the gap inside the frame.
+        tint = "0,0,0" if style == "light" else "255,255,255"
+        rules.extend([
+            f"{card} {{ margin-{opposite}: 0; border-radius: 0; padding: 0 5px; }}",
+            f"{near} .notification-background .notification {{ padding-{edge}: 5px; }}",
+            f"{far} .notification-background .notification {{ padding-{opposite}: 5px; }}",
+            f"{card} .notification-default-action {{ background: rgba({tint},0.065); "
+            f"border-radius: {min(20,max(4,radius-5))}px; margin-{opposite}: {gap}px; }}",
+            f"{card} .notification-default-action:hover {{ background: rgba({tint},0.12); }}",
+            f"{far} .notification-default-action {{ margin-{opposite}: 0; }}",
+        ])
+        for corner in (["left","right"] if side == "center" else ["left" if side == "right" else "right"]):
+            rules.append(f"{far} .notification-background .notification {{ border-{opposite}-{corner}-radius: {min(radius,32)}px; }}")
         # The row and its child paint different ends so a single popup can have both.
         def wing(x, y):
             return f"radial-gradient(circle {curve}px at {x} {y}, transparent {curve-1}px, {fill} {curve}px)"
@@ -868,17 +881,27 @@ def flat():
     return os.path.exists(os.path.expanduser("~/.cache/rice/flat"))
 
 
+FRAMELESS = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DIR, "vela-notify-frameless")
+
+
 def write_css(c):
+    if os.path.exists(FRAMELESS):
+        c = dict(c, attachment="float", popup_inset=max(8, c["popup_inset"]))
     if flat():
         c = dict(c, opacity=1.0, popup_opacity=1.0)
     s = open(SWCSS).read() if os.path.exists(SWCSS) else ""
+    original = s
     s = s.replace('@import "shadow-center.css";', "")
     backup_once(SWCSS, ".bak-rice-notify")
     s = re.sub(r"\n?" + re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", "\n", s, flags=re.S)
     os.makedirs(SW, exist_ok=True)
     tmp = SWCSS + ".tmp"
-    open(tmp, "w").write(s.rstrip() + "\n\n" + strong(css(c)) + '\n@import "shadow-center.css";\n')
+    rendered = s.rstrip() + "\n\n" + strong(css(c)) + '\n@import "shadow-center.css";\n'
+    if rendered == original:
+        return False
+    open(tmp, "w").write(rendered)
     os.replace(tmp, SWCSS)
+    return True
 
 
 # ---------------- blur (Hyprland layer rules) ----------------
@@ -1076,6 +1099,17 @@ def main(argv):
     os.makedirs(DIR, exist_ok=True)
     lk = open(DIR + "/.notify.lock", "w")
     fcntl.flock(lk, fcntl.LOCK_EX)
+    if cmd == "frame":
+        if argv[2:] == ["off"]:
+            open(FRAMELESS, "w").close()
+        elif argv[2:] == ["on"]:
+            if os.path.exists(FRAMELESS):
+                os.unlink(FRAMELESS)
+        else:
+            die("usage: rice-notify frame on|off")
+        if write_css(load()):
+            quiet(["swaync-client", "-rs"])
+        return
     if cmd == "apply":
         c = load()
         save(c)

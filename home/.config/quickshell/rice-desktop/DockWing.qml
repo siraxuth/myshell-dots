@@ -26,12 +26,24 @@ Item {
     readonly property var monitor: Services.Hypr.monitorFor(dock.screen)
     readonly property int current: monitor?.activeWorkspace?.id ?? 1
     readonly property int windowSize: Math.max(1,Math.min(10,Math.floor((budget-60)/30)))
+    readonly property var localSpaces: {
+        if (!spaces || !enabledGroup || !monitor) return []
+        return Services.Hypr.workspaces.values.filter(w => w.id > 0 && w.monitor === monitor)
+            .map(w => w.id).sort((a,b) => a-b)
+    }
     readonly property var spacesList: {
-        if (!spaces || !enabledGroup) return []
-        const open = Services.Hypr.workspaces.values.filter(w=>w.id>0).map(w=>w.id)
-        const count = Math.max(5,...open,current)
-        const base = Math.max(1,Math.min(count-windowSize+1,current-Math.floor(windowSize/2)))
-        return Array.from({length:Math.min(windowSize,count)},(_,i)=>base+i)
+        const start = Math.max(0, Math.min(localSpaces.length - windowSize,
+            localSpaces.indexOf(current) - Math.floor(windowSize / 2)))
+        return localSpaces.slice(start, start + windowSize)
+    }
+    function focusLocal(id) {
+        if (id === undefined || !localSpaces.includes(id)) return
+        dock.dismissPanels()
+        Services.Hypr.focusWorkspace(id)
+    }
+    function stepLocal(delta) {
+        const index = localSpaces.indexOf(current)
+        if (index >= 0 && delta) focusLocal(localSpaces[index + (delta > 0 ? -1 : 1)])
     }
     readonly property var trayList: !spaces && enabledGroup && dock.dc.tray !== false ? SystemTray.items.values.filter(i => i.status !== Status.Passive && !GlobalConfig.bar.tray.hiddenIcons.includes(i.id)) : []
     Rectangle {
@@ -74,8 +86,8 @@ Item {
                 MouseArea {
                     id: wsMouse
                     anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onClicked: { wing.dock.dismissPanels(); Services.Hypr.focusWorkspace(space.modelData) }
-                    onWheel: e=>Services.Hypr.focusWorkspace(Math.max(1,wing.current+(e.angleDelta.y>0?-1:1)))
+                    onClicked: wing.focusLocal(space.modelData)
+                    onWheel: e => wing.stepLocal(e.angleDelta.y)
                 }
             }
         }
