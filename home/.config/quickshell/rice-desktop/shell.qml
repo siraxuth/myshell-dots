@@ -313,7 +313,19 @@ ShellRoot {
         bw: root.sw; bh: root.sh
         defW: root.sw; defH: 180; defX: 0; defY: root.sh - 180
         Component.onCompleted: root.reg(wid, vizWin)
-        VizWidget { anchors.fill: parent; running: root.on("visualizer") && !root.hideWidgets && !Look.lite; style: vizWin.sty !== "" ? vizWin.sty : "bars"; flip: vizWin.flp; pal: vizWin.pal; colorMode: vizWin.vcolor !== "" ? vizWin.vcolor : "accent" }
+        VizWidget {
+            anchors.fill: parent
+            running: root.on("visualizer") && !root.hideWidgets && !Look.lite
+            editing: root.editing
+            style: vizWin.sty || "bars"
+            flip: vizWin.flp
+            pal: vizWin.pal
+            colorMode: vizWin.vcolor || "accent"
+            thickness: vizWin.thickness
+            count: vizWin.bands
+            rounding: vizWin.rounding
+            softness: vizWin.softness
+        }
     }
 
     // reads how bright the wallpaper is in each part of the screen, so every widget can pick dark or light text

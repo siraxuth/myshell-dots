@@ -261,7 +261,7 @@ PanelWindow {
         readonly property real fh: ed.selWin ? ed.selWin.dispH : 0
         readonly property bool below: fy + fh + 16 + height < ed.height - 130
         x: Math.max(12, Math.min(ed.width - width - 12, fx + fw / 2 - width / 2))
-        y: below ? fy + fh + 16 : Math.max(12, fy - height - 16)
+        y: Math.max(12, Math.min(bar.y - height - 12, below ? fy + fh + 16 : fy - height - 16))
         Behavior on y { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
         Row {
@@ -295,6 +295,7 @@ PanelWindow {
             EdIcon { icon: ""; tip: "Remove"; danger: true; onClicked: { ed.root.removeWidget(ed.sel); ed.sel = "" } }
         }
         Row {
+            z: 2
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 6
             EdDrop {
@@ -329,6 +330,32 @@ PanelWindow {
                 onDone: function(v) { ed.root.wset(ed.sel, "bg", v.toFixed(2)) }
             }
         }
+        Grid {
+            visible: ed.sel === "visualizer"
+            anchors.horizontalCenter: parent.horizontalCenter
+            columns: 2
+            spacing: 6
+            Repeater {
+                model: [
+                    { key: "thickness", label: "Thickness", min: 0.1 },
+                    { key: "bands", label: "Bands", min: 8 / 64 },
+                    { key: "rounding", label: "Roundness", min: 0 },
+                    { key: "softness", label: "Blur", min: 0 }
+                ]
+                delegate: EdSlider {
+                    required property var modelData
+                    readonly property bool integer: modelData.key === "bands"
+                    readonly property var viz: ed.root.wins.visualizer
+                    width: 236
+                    caption: modelData.label
+                    from: modelData.min
+                    value: viz ? viz[modelData.key] / (integer ? 64 : 1) : from
+                    display: integer ? String(Math.round(shown * 64)) : Math.round(shown * 100) + "%"
+                    onMoved: v => { if (viz) viz[modelData.key] = integer ? Math.round(v * 64) : Math.round(v * 100) / 100 }
+                    onDone: v => { if (viz) ed.root.wset("visualizer", modelData.key, String(viz[modelData.key])) }
+                }
+            }
+        }
     }
 
     // ---------- hint ----------
@@ -353,6 +380,10 @@ PanelWindow {
     // ---------- widget bar ----------
     Rectangle {
         id: bar
+        // The full-width visualizer and its resize handles can cover this entire row.
+        z: 50
+        scale: Math.min(1, (ed.width - 24) / width)
+        transformOrigin: Item.Bottom
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 24
@@ -483,6 +514,10 @@ PanelWindow {
     }
     component EdSlider: Rectangle {
         id: es
+        property string caption: ""
+        property string display: Math.round(shown * 100) + "%"
+        readonly property real labelEnd: caption ? 86 : 28
+        MouseArea { anchors.fill: parent }
         property string icon: ""
         property string tip: ""
         property real value: 1
@@ -497,16 +532,17 @@ PanelWindow {
         color: Qt.rgba(0.06, 0.06, 0.07, 0.92)
         border.width: 1
         border.color: Qt.rgba(1, 1, 1, 0.08)
-        T { id: si; kind: "icon"; x: 10; anchors.verticalCenter: parent.verticalCenter; text: es.icon; font.pixelSize: 12; color: "#b0b0b6" }
-        T { id: sv; kind: "mono"; x: 28; anchors.verticalCenter: parent.verticalCenter; text: Math.round(es.shown * 100) + "%"; font.pixelSize: 11; color: "#e8e8ec"; width: 38 }
+        T { id: si; kind: es.caption ? "body" : "icon"; x: 10; anchors.verticalCenter: parent.verticalCenter; text: es.caption || es.icon; font.pixelSize: 12; color: "#b0b0b6" }
+        T { id: sv; kind: "mono"; x: es.labelEnd; anchors.verticalCenter: parent.verticalCenter; text: es.display; font.pixelSize: 11; color: "#e8e8ec"; width: 38 }
         Rectangle {
             id: track
-            x: 70; anchors.verticalCenter: parent.verticalCenter
-            width: es.width - 82; height: 8; radius: 4
+            x: es.labelEnd + 42; anchors.verticalCenter: parent.verticalCenter
+            width: es.width - x - 12; height: 8; radius: 4
             color: Qt.rgba(1, 1, 1, 0.1)
             Rectangle { width: Math.max(8, parent.width * (es.shown - es.from) / (1 - es.from)); height: parent.height; radius: 4; color: "#F6F5F4" }
             MouseArea {
                 id: sm
+                hoverEnabled: true
                 anchors.fill: parent
                 anchors.margins: -8
                 cursorShape: Qt.PointingHandCursor
@@ -545,7 +581,9 @@ PanelWindow {
         MouseArea { id: dmo; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: dd.open = !dd.open }
         Rectangle {
             visible: dd.open
-            y: dd.up ? -height - 6 : parent.height + 6
+            readonly property real anchorY: tb.y + dd.parent.y + dd.y
+            y: (dd.up && anchorY >= height + 6) || anchorY + dd.height + height + 6 > bar.y ? -height - 6 : parent.height + 6
+            MouseArea { anchors.fill: parent }
             width: parent.width
             height: optCol.implicitHeight + 8
             radius: 10

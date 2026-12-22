@@ -38,6 +38,10 @@ PanelWindow {
     property string sty: ""
     property bool flp: false
     property bool dragging: false
+    property real thickness: 0.68
+    property int bands: 64
+    property real rounding: 0
+    property real softness: 0
     property string vcolor: ""    // visualizer color (accent, gradient, rainbow, mono)
     property bool keys: false     // takes the keyboard when you click it (To-do, Notes)
     property bool typing: false   // a text field in the widget has the keyboard
@@ -66,6 +70,12 @@ PanelWindow {
         bgv = wc.bg !== undefined ? wc.bg : 1
         sty = wc.style !== undefined ? wc.style : ""
         flp = wc.flip === true
+        if (free) {
+            thickness = wc.thickness ?? 0.68
+            bands = wc.bands ?? 64
+            rounding = wc.rounding ?? (sty === "wave" || sty === "dots" ? 1 : 0)
+            softness = wc.softness ?? 0
+        }
         vcolor = wc.color !== undefined ? wc.color : ""
     }
     onWcChanged: adopt()

@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import QtQuick.Effects
 
 // Audio visualizer (cava). No background; styles: bars (straight bars like cava in a terminal), mirror, wave, dots.
 // colors: accent (your theme color), gradient (it shifts along the bars), rainbow, mono (white, or black on a light wallpaper).
@@ -13,10 +14,19 @@ Item {
     property bool flip: false
     property var pal: null            // the widget's palette: tells if the wallpaper behind is light
     property var bars: []
-    readonly property int count: 64
+    property bool editing: false
+    property int count: 64
+    property real thickness: 0.68
+    property real rounding: 0
+    property real softness: 0
     readonly property real pitch: width / count
-    readonly property real gap: style === "dots" ? 4 : (style === "wave" ? 3 : Math.max(2, Math.min(14, pitch * 0.32)))
-    readonly property real bw: Math.max(1, (width - gap * (count - 1)) / count)
+    readonly property real bw: Math.max(1, pitch * thickness)
+
+    onCountChanged: cv.requestPaint()
+    onThicknessChanged: cv.requestPaint()
+    onRoundingChanged: cv.requestPaint()
+    onEditingChanged: cv.requestPaint()
+    onRunningChanged: cv.requestPaint()
 
     readonly property bool lightBg: pal ? pal.light : false
     readonly property color acc: Look.accent
@@ -63,12 +73,54 @@ Item {
     Canvas {
         id: cv
         anchors.fill: parent
+        layer.enabled: vz.softness > 0 && !Look.lite && (vz.running || vz.editing)
+        layer.effect: MultiEffect {
+            blurEnabled: true
+            blurMax: 24
+            blur: vz.softness * vz.softness
+        }
         onVisibleChanged: requestPaint()
+        function block(c, x, y, w, h) {
+            const r = vz.rounding * Math.min(w, h) / 2
+            if (r < 0.5) { c.fillRect(x, y, w, h); return }
+            c.beginPath()
+            c.moveTo(x + r, y)
+            c.arcTo(x + w, y, x + w, y + h, r)
+            c.arcTo(x + w, y + h, x, y + h, r)
+            c.arcTo(x, y + h, x, y, r)
+            c.arcTo(x, y, x + w, y, r)
+            c.closePath()
+            c.fill()
+        }
+        function trace(c, pts) {
+            c.moveTo(pts[0][0], pts[0][1])
+            for (let i = 1; i < pts.length - 1; i++) {
+                const a = pts[i-1], b = pts[i], d = pts[i+1]
+                const k = vz.rounding / 2
+                c.lineTo(b[0] + (a[0]-b[0])*k, b[1] + (a[1]-b[1])*k)
+                if (k) c.quadraticCurveTo(b[0], b[1], b[0] + (d[0]-b[0])*k, b[1] + (d[1]-b[1])*k)
+            }
+            c.lineTo(pts[pts.length-1][0], pts[pts.length-1][1])
+        }
         onPaint: {
             const c = getContext("2d")
             c.reset()
-            const n = vz.count, W = width, H = height, b = vz.bars
-            if (!b || b.length === 0) return
+            const n = vz.count, W = width, H = height
+            const samples = vz.running ? vz.bars : []
+            if (!W || !H || (!samples.length && !vz.editing)) return
+            // Group the full spectrum so reducing the bar count keeps the treble.
+            const b = []
+            let peak = 0
+            for (let i = 0; i < n; i++) {
+                const lo = Math.floor(i * samples.length / n)
+                const hi = Math.max(lo + 1, Math.floor((i + 1) * samples.length / n))
+                let v = 0
+                for (let j = lo; j < hi; j++) v = Math.max(v, samples[j] || 0)
+                b.push(v)
+                peak = Math.max(peak, v)
+            }
+            if (vz.editing && peak < 1)
+                for (let i = 0; i < n; i++) b[i] = 40 + 21 * Math.sin(i * 14 / n) + 13 * Math.cos(i * 31 / n)
             if (vz.style === "bars" || vz.style === "mirror") {
                 // straight bars with flat tops, like cava in a terminal: one soft fade over the whole height,
                 // a little dimmer at the base, brightest in the middle, fading toward the tip
@@ -77,26 +129,23 @@ Item {
                 for (let i = 0; i < n; i++) {
                     const v = Math.max(0, Math.min(1, (b[i] || 0) / 100))
                     const h = Math.max(2, Math.round(v * span))
-                    const x = Math.round(i * (vz.bw + vz.gap))
+                    const x = Math.round((i + 0.5) * vz.pitch - vz.bw / 2)
                     const w = Math.max(1, Math.round(vz.bw))
                     const col = vz.colorAt(i)
-                    const y0 = mir ? H / 2 : (vz.flip ? 0 : H)           // where the bars start
-                    const y1 = mir ? 0 : (vz.flip ? H : 0)               // where a full bar ends
-                    const g = c.createLinearGradient(0, y0, 0, y1)
-                    g.addColorStop(0, vz.css(col, 0.82))
-                    g.addColorStop(0.5, vz.css(col, 1))
-                    g.addColorStop(1, vz.css(col, 0.3))
-                    c.fillStyle = g
                     if (mir) {
-                        c.beginPath(); c.rect(x, H / 2 - h, w, h); c.fill()
-                        const g2 = c.createLinearGradient(0, H / 2, 0, H)
-                        g2.addColorStop(0, vz.css(col, 0.82))
-                        g2.addColorStop(0.5, vz.css(col, 1))
-                        g2.addColorStop(1, vz.css(col, 0.3))
-                        c.fillStyle = g2
-                        c.beginPath(); c.rect(x, H / 2, w, h); c.fill()
+                        const mirror = c.createLinearGradient(0, 0, 0, H)
+                        mirror.addColorStop(0, vz.css(col, 0.3))
+                        mirror.addColorStop(0.5, vz.css(col, 1))
+                        mirror.addColorStop(1, vz.css(col, 0.3))
+                        c.fillStyle = mirror
+                        cv.block(c, x, H / 2 - h, w, 2 * h)
                     } else {
-                        c.beginPath(); c.rect(x, vz.flip ? 0 : H - h, w, h); c.fill()
+                        const g = c.createLinearGradient(0, vz.flip ? 0 : H, 0, vz.flip ? H : 0)
+                        g.addColorStop(0, vz.css(col, 0.82))
+                        g.addColorStop(0.5, vz.css(col, 1))
+                        g.addColorStop(1, vz.css(col, 0.3))
+                        c.fillStyle = g
+                        cv.block(c, x, vz.flip ? 0 : H - h, w, h)
                     }
                 }
             } else if (vz.style === "wave") {
@@ -116,41 +165,31 @@ Item {
                     line.addColorStop(s / 8, vz.css(col, 0.95))
                 }
                 c.beginPath()
-                c.moveTo(0, base)
-                c.lineTo(pts[0][0], pts[0][1])
-                for (let i = 1; i < n; i++) {
-                    const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2
-                    c.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1], mx, my)
-                }
-                c.lineTo(W, pts[n - 1][1])
+                cv.trace(c, pts)
                 c.lineTo(W, base)
+                c.lineTo(0, base)
                 c.closePath()
                 c.fillStyle = fill
                 c.fill()
                 c.beginPath()
-                c.moveTo(pts[0][0], pts[0][1])
-                for (let i = 1; i < n; i++) {
-                    const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2
-                    c.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1], mx, my)
-                }
-                c.lineWidth = 3
+                cv.trace(c, pts)
+                c.lineWidth = 1 + 11 * Math.pow(vz.thickness, 4)
+                c.lineJoin = "round"
                 c.lineCap = "round"
                 c.strokeStyle = line
                 c.stroke()
             } else {
-                const d = Math.max(2, Math.min(vz.bw, 10))
+                const d = Math.max(1, Math.min(vz.bw, 16 * vz.thickness, H))
                 const step = d + 3
                 for (let i = 0; i < n; i++) {
                     const v = (b[i] || 0) / 100
                     const k = Math.max(1, Math.round(v * H / step))
-                    const x = i * (vz.bw + vz.gap) + vz.bw / 2
+                    const x = (i + 0.5) * vz.pitch
                     const col = vz.colorAt(i)
                     for (let j = 0; j < k; j++) {
                         const y = vz.flip ? d / 2 + j * step : H - d / 2 - j * step
                         c.fillStyle = vz.css(col, (0.35 + 0.6 * (1 - j / Math.max(1, k))).toFixed(2))
-                        c.beginPath()
-                        c.arc(x, y, d / 2, 0, Math.PI * 2)
-                        c.fill()
+                        cv.block(c, x - d / 2, y - d / 2, d, d)
                     }
                 }
             }
