@@ -1,8 +1,18 @@
 import QtQuick
+import QtQuick.Shapes
 
 // A small fake notification popup that mirrors the swaync popup styles (see bin/rice-notify).
 Item {
     id: m
+    property string attachment: "float"
+    property string side: "right"
+    property bool atTop: true
+    property bool first: true
+    property bool last: true
+    property real flare: 0
+    property string heading: "Vela Shell"
+    property string message: "This is how your notifications look."
+    readonly property bool joined: attachment !== "float"
     property string look: "glass"          // glass | solid | google | outline | minimal | pill | accent | glow | island | light
     property string surface: "graphite"    // black | graphite | slate | white | tinted
     property string edge: "subtle"         // subtle | accent | none
@@ -41,6 +51,35 @@ Item {
     readonly property real r: look === "pill" ? height / 2 : look === "minimal" ? 8 : look === "accent" ? 10
                             : look === "island" ? Math.min(28, height / 2) : look === "google" ? baseRadius + 8 : baseRadius
 
+    Repeater {
+        model: m.attachment === "curve" ? 3 : 0
+        Shape {
+            required property int index
+            readonly property bool tail: index === 2
+            readonly property bool onLeft: tail ? m.side === "left" : index === 0
+            visible: tail ? m.last && m.side !== "center" : m.first && m.side !== (onLeft ? "left" : "right")
+            width: m.flare; height: width
+            x: tail ? (onLeft ? 0 : m.width - width) : (onLeft ? -width : m.width)
+            y: tail ? (m.atTop ? m.height : -height) : (m.atTop ? 0 : m.height - height)
+            transform: Scale {
+                origin.x: m.flare/2; origin.y: m.flare/2
+                xScale: (index === 0 || (index === 2 && m.side === "right")) ? 1 : -1
+                yScale: m.atTop ? 1 : -1
+            }
+            ShapePath {
+                strokeWidth: -1; fillColor: card.color
+                startX: 0; startY: 0
+                PathLine { x: m.flare; y: 0 }
+                PathLine { x: m.flare; y: m.flare }
+                PathCubic {
+                    control1X: m.flare; control1Y: m.flare * 0.448
+                    control2X: m.flare * 0.552; control2Y: 0
+                    x: 0; y: 0
+                }
+            }
+        }
+    }
+
     // soft drop shadow
     Rectangle {
         visible: m.shadowOn && m.look !== "glow"
@@ -65,14 +104,18 @@ Item {
         id: card
         anchors.fill: parent
         radius: m.r
+        topLeftRadius: m.joined && (m.side === "left" || (m.atTop && m.first)) ? 0 : radius
+        topRightRadius: m.joined && (m.side === "right" || (m.atTop && m.first)) ? 0 : radius
+        bottomLeftRadius: m.joined && (m.side === "left" || (!m.atTop && m.first)) ? 0 : radius
+        bottomRightRadius: m.joined && (m.side === "right" || (!m.atTop && m.first)) ? 0 : radius
         color: m.look === "island" ? "#000000"
              : m.look === "light" ? Qt.rgba(0.965, 0.96, 0.957, Math.max(m.pop, 0.9))
              : m.look === "solid" ? m.bgc(1)
              : m.look === "google" ? m.tonal(0.12)
-             : m.look === "glass" ? m.bgc(Math.min(m.pop, 0.62))
+             : m.look === "glass" ? m.bgc(m.joined ? m.pop : Math.min(m.pop, 0.62))
              : m.look === "outline" ? m.bgc(m.op)
              : m.bgc(m.pop)
-        border.width: (m.look === "minimal" || m.look === "island" || m.look === "google" || (m.edge === "none" && m.look !== "glow" && m.look !== "outline")) ? 0 : 1
+        border.width: (m.joined || m.look === "minimal" || m.look === "island" || m.look === "google" || (m.edge === "none" && m.look !== "glow" && m.look !== "outline")) ? 0 : 1
         border.color: (m.look === "outline" || m.look === "glow" || m.edge === "accent") ? m.acc
                     : m.lightText ? Qt.rgba(0, 0, 0, 0.09) : Qt.rgba(1, 1, 1, 0.10)
         Behavior on radius { NumberAnimation { duration: 180 } }
@@ -105,7 +148,7 @@ Item {
                 height: sum.implicitHeight
                 Text {
                     id: sum
-                    text: "Vela Shell"
+                    text: m.heading
                     font.family: m.fam.length > 0 ? m.fam : Fonts.family("main")
                     font.pixelSize: 13 * m.fs
                     font.bold: true
@@ -124,7 +167,7 @@ Item {
             Text {
                 visible: m.showBody
                 width: parent.width
-                text: "This is how your notifications look."
+                text: m.message
                 font.family: m.fam.length > 0 ? m.fam : Fonts.family("main")
                 font.pixelSize: 11 * m.fs
                 color: (m.look === "island") ? "#9a9aa4" : m.dim

@@ -42,13 +42,14 @@ Item {
         Rectangle {
             id: stage
             width: parent.width
-            height: 170
+            height: 208
             radius: 16
             clip: true
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: "#1b1a22" }
-                GradientStop { position: 1; color: "#0e0f12" }
+                GradientStop { position: 0; color: "#505278" }
+                GradientStop { position: 0.5; color: "#284456" }
+                GradientStop { position: 1; color: "#407675" }
             }
             border.width: 1
             border.color: Ui.line
@@ -61,28 +62,41 @@ Item {
                 font.bold: true
             }
 
-            PopupMock {
-                id: mock
-                readonly property string ps: page.v("popup_style", "match")
-                look: ps === "match" ? page.v("style", "glass") : ps
-                acc: page.v("accent", true) ? page.v("accent_color", "#d4d4d4") : "#F6F5F4"
-                accFg: page.v("accent", true) ? page.v("on_accent", "#0d0d0d") : "#0d0d0d"
-                baseRadius: page.v("radius", 18) * 0.85
-                op: page.v("opacity", 0.8)
-                pop: page.v("popup_opacity", 0.85)
-                surface: page.v("colors", "graphite")
-                edge: page.v("border", "subtle")
-                shadowOn: page.v("shadow", false) === true
-                fam: page.famFor(page.v("font", "sans"))
-                fs: page.v("font_size", 13) / 13
-                iconSize: Math.max(26, Math.min(46, page.v("icon_size", 40)))
-                width: Math.min(stage.width - 28, page.v("popup_width", 360) * 0.85)
-                height: (look === "pill" || look === "minimal") ? 56 : (page.v("compact", false) ? 66 : 78)
-                x: page.v("pos_x", "right") === "left" ? 14 : (page.v("pos_x", "right") === "center" ? (stage.width - width) / 2 : stage.width - width - 14)
-                y: page.v("pos_y", "top") === "top" ? 14 : stage.height - height - 14
-                Behavior on x { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-                Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-                Behavior on height { NumberAnimation { duration: 180 } }
+            Repeater {
+                model: 2
+                PopupMock {
+                    required property int index
+                    attachment: page.v("attachment", "curve")
+                    side: page.v("pos_x", "right")
+                    atTop: page.v("pos_y", "top") === "top"
+                    first: index === 0
+                    last: index === 1
+                    flare: page.v("flare", 28) * 0.85
+                    heading: first ? "Vela Shell" : "Liney"
+                    message: first ? "Your screenshot is ready" : "New message"
+                    readonly property real inset: joined ? 0 : page.v("popup_inset", 10) * 0.85
+                    readonly property real offset: inset + index * (height + page.v("popup_gap", 3) * 0.85)
+                    readonly property string ps: page.v("popup_style", "match")
+                    look: ps === "match" ? page.v("style", "glass") : ps
+                    acc: page.v("accent", true) ? page.v("accent_color", "#d4d4d4") : "#F6F5F4"
+                    accFg: page.v("accent", true) ? page.v("on_accent", "#0d0d0d") : "#0d0d0d"
+                    baseRadius: page.v("radius", 18) * 0.85
+                    op: page.v("opacity", 0.8)
+                    pop: page.v("popup_opacity", 0.85)
+                    surface: page.v("colors", "graphite")
+                    edge: page.v("border", "subtle")
+                    shadowOn: page.v("shadow", false) === true
+                    fam: page.famFor(page.v("font", "sans"))
+                    fs: page.v("font_size", 13) / 13
+                    iconSize: Math.max(26, Math.min(46, page.v("icon_size", 40)))
+                    width: Math.min(stage.width - 2 * Math.max(inset, flare), page.v("popup_width", 360) * 0.85 - (attachment === "curve" ? flare * (side === "center" ? 2 : 1) : 0))
+                    height: page.v("compact", false) ? 56 : 66
+                    x: side === "left" ? inset : side === "center" ? (stage.width - width) / 2 : stage.width - width - inset
+                    y: atTop ? offset : stage.height - height - offset
+                    Behavior on x { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                    Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                    Behavior on height { NumberAnimation { duration: 180 } }
+                }
             }
         }
 
@@ -92,6 +106,34 @@ Item {
             Btn { icon: ""; text: "Open panel"; onClicked: page.tool("panel") }
         }
 
+        SectionTitle { text: "Popup shape"; sub: "Join the screen frame or leave space around each alert." }
+        SegRow {
+            label: "Attachment"
+            desc: "Curve connects both ends of the stack"
+            options: [{label:"Curve",value:"curve"}, {label:"Edge",value:"edge"}, {label:"Float",value:"float"}]
+            current: page.v("attachment", "curve")
+            onChosen: x => page.setv("attachment", x)
+        }
+        SliderRow {
+            visible: page.v("attachment", "curve") === "curve"
+            label: "Curve size"
+            from: 8; to: 44; step: 1; unit: " px"
+            value: page.v("flare", 28)
+            onCommitted: x => page.setv("flare", Math.round(x))
+        }
+        SliderRow {
+            visible: page.v("attachment", "curve") === "float"
+            label: "Popup inset"
+            from: 0; to: 40; step: 1; unit: " px"
+            value: page.v("popup_inset", 10)
+            onCommitted: x => page.setv("popup_inset", Math.round(x))
+        }
+        SliderRow {
+            label: "Space between alerts"
+            from: 0; to: 18; step: 1; unit: " px"
+            value: page.v("popup_gap", 3)
+            onCommitted: x => page.setv("popup_gap", Math.round(x))
+        }
         AppAlerts { ctl: page.ctl }
 
         // ---------- clicking ----------

@@ -32,6 +32,7 @@ WAYBAR_COLORS = HOME + "/.config/waybar/colors.css"
 BEGIN, END = "/* rice-notify */", "/* end-rice-notify */"
 
 DEFAULTS = {
+    "attachment": "curve", "popup_gap": 3, "flare": 28, "popup_inset": 10,
     "pos_x": "right", "pos_y": "top", "margin": 10,
     "layout": "deck", "panel_width": 440, "panel_height": 820, "fit": True,
     "w_buttons": True, "w_media": True, "w_volume": True, "w_dnd": True, "w_title": True,
@@ -45,11 +46,13 @@ DEFAULTS = {
     # clicking a notification keeps it in the notification center (swaync would remove it)
     "keep_clicked": True,
 }
-INTS = {"margin": (0, 60), "panel_width": (300, 700), "panel_height": (300, 1400), "popup_width": (260, 600),
+INTS = {"popup_gap": (0, 18), "flare": (8, 44), "popup_inset": (0, 40),
+        "margin": (0, 60), "panel_width": (300, 700), "panel_height": (300, 1400), "popup_width": (260, 600),
         "timeout": (2, 30), "icon_size": (20, 72), "radius": (0, 32), "font_size": (10, 18),
         "sound_volume": (0, 100)}
 FLOATS = {"opacity": (0.3, 1.0), "popup_opacity": (0.3, 1.0)}
-CHOICES = {"pos_x": ["left", "center", "right"], "pos_y": ["top", "bottom"],
+CHOICES = {"attachment": ["curve", "edge", "float"],
+           "pos_x": ["left", "center", "right"], "pos_y": ["top", "bottom"],
            "layout": ["deck", "controls-top", "controls-bottom", "minimal"], "style": ["glass", "solid", "google", "outline"],
            "cc_side": ["left", "right", "top", "bottom"],
            "popup_style": ["match", "glass", "solid", "minimal", "pill", "accent", "glow", "island", "light"],
@@ -555,9 +558,10 @@ def css(c):
 }
 %(popupcss)s
 %(deckcss)s
-%(end)s
 %(googlecss)s
-""" % dict(v, begin=BEGIN, end=END, popupcss=popup_css(c, acc, on_acc), deckcss=deck_css(c, v), googlecss=google_css(c, v))
+%(geometry)s
+%(end)s
+""" % dict(v, begin=BEGIN, end=END, geometry=popup_geometry(c, popup, acc), popupcss=popup_css(c, acc, on_acc), deckcss=deck_css(c, v), googlecss=google_css(c, v))
 
 
 def hex_rgb(h):
@@ -748,6 +752,71 @@ def hex_rgba(h, a):
         return "rgba(%d, %d, %d, %.2f)" % (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
     except Exception:
         return "rgba(212, 212, 212, %.2f)" % a
+
+
+def popup_geometry(c, match, acc):
+    """Attach only the outside ends of the stack to the reserved screen frame."""
+    mode, side, edge = c["attachment"], c["pos_x"], c["pos_y"]
+    gap = c["popup_gap"]
+    curve = c["flare"] if mode == "curve" else 0
+    inset = c["popup_inset"] if mode == "float" else 0
+    window = ".floating-notifications.background"
+    row = window + " .notification-row"
+    wrap = row + " .notification-background"
+    card = wrap + " .notification"
+    # SwayNC reverses the visual order at the bottom. The first child stays at the edge.
+    near = window + " *:first-child > .notification-row"
+    far = window + " *:last-child > .notification-row"
+    opposite = "bottom" if edge == "top" else "top"
+    left = inset if side == "left" or mode == "float" else curve
+    right = inset if side == "right" or mode == "float" else curve
+    pad = "8px 12px" if c["compact"] else "12px 14px"
+    rules = [
+        f"{window}, {row}, {wrap} {{ margin: 0; padding: 0; border: none; border-radius: 0; }}",
+        f"{card} {{ margin: 0 {right}px 0 {left}px; margin-{opposite}: {gap}px; padding: 0; }}",
+        f"{card} .notification-default-action {{ padding: 0; margin: 0; }}",
+        f"{card} .notification-content {{ margin: {pad}; }}",
+        f"{card} .image {{ margin: 0 12px 0 0; }}",
+    ]
+    if mode == "float":
+        rules.append(f"{near} .notification-background {{ padding-{edge}: {inset}px; }}")
+        return "\n".join(rules)
+
+    style = c["popup_style"]
+    base = palette(c, acc)[0]
+    if c["colors"] == "graphite":
+        base = (18, 19, 24)
+    alpha = c["popup_opacity"]
+    if style == "solid":
+        alpha = 1
+    elif style == "light":
+        base, alpha = (246, 245, 244), max(0.9, alpha)
+    elif style == "island":
+        base, alpha = (0, 0, 0), 1
+    fill = match if style == "match" else "rgba(%d,%d,%d,%.2f)" % (*base, alpha)
+    radius = {"pill": 999, "minimal": 8, "accent": 10, "island": 28}.get(style, c["radius"])
+    rules.append(f"{card} {{ background: {fill}; border: none; border-radius: {radius}px; }}")
+    if side != "center":
+        rules.append(f"{card} {{ border-top-{side}-radius: 0; border-bottom-{side}-radius: 0; }}")
+    rules.append(f"{near} .notification-background .notification {{ border-{edge}-left-radius: 0; border-{edge}-right-radius: 0; }}")
+    if curve:
+        # The row and its child paint different ends so a single popup can have both.
+        def wing(x, y):
+            return f"radial-gradient(circle {curve}px at {x} {y}, transparent {curve-1}px, {fill} {curve}px)"
+        corners = ["left", "right"] if side == "center" else ["left" if side == "right" else "right"]
+        images = ", ".join(wing(x, opposite) for x in corners)
+        positions = ", ".join(f"{x} {edge}" for x in corners)
+        rules.append(f"{near} {{ background-image: {images}; background-position: {positions}; "
+                     f"background-repeat: no-repeat; background-size: {curve}px {curve}px; }}")
+        if side != "center":
+            rules.append(f"{far} .notification-background .notification {{ margin-{opposite}: {curve}px; }}")
+            rules.append(f"{far} .notification-background {{ background-image: {wing(corners[0], opposite)}; "
+                         f"background-position: {side} {opposite}; background-repeat: no-repeat; "
+                         f"background-size: {curve}px {curve}px; }}")
+    if style == "accent":
+        rules.append(f"{card} {{ border-{'right' if side == 'left' else 'left'}: 3px solid {acc}; }}")
+    rules.append(f"{card}.critical {{ box-shadow: inset 0 0 0 2px rgba(255,107,107,0.85); }}")
+    return "\n".join(rules)
 
 
 def popup_css(c, acc, on_acc):
