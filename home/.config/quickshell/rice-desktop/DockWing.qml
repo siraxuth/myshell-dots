@@ -79,7 +79,7 @@ Item {
                 color: selected ? Look.accent : wsMouse.containsMouse ? "#38ffffff" : occupied ? "#14ffffff" : "transparent"
                 T {
                     anchors.centerIn: parent
-                    text: space.modelData
+                    text: wing.localSpaces.indexOf(space.modelData) + 1
                     color: space.selected ? "#13131a" : space.occupied ? "#f4f4f9" : "#999dab"
                     font.pixelSize: 13; font.bold: space.selected
                 }
