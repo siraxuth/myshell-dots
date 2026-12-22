@@ -130,12 +130,13 @@ PanelWindow {
         if (win) win.wayland.activate()
         else if (!localOnly && p.desktopEntry) DesktopEntries.heuristicLookup(p.desktopEntry)?.execute()
     }
+    readonly property alias mediaItem: media
     readonly property alias popup: preview
     DockPreview { id: preview; dock: dock }
     onShownChanged: if (!shown) preview.dismiss()
     onPlayerChanged: if (preview.target === media) {
-        if (player) preview.present(media, player.identity, 0, player)
-        else preview.dismiss()
+        if (player && !preview.engaged) preview.present(media, player.identity, 0, player)
+        else if (!player) preview.dismiss()
     }
     readonly property var monitor: Services.Hypr.monitorFor(screen)
     readonly property string scope: dc.appScope || "workspace"

@@ -212,10 +212,9 @@ Item {
     Item {
         id: holder
         width: hc.pw
-        height: hc.ph
-        // Keep layout fixed; the entire joined surface slides in from its side.
-        x: (hc.atRight ? parent.width - hc.edgeRight - width : hc.edgeLeft)
-           + (1 - hc.t) * (hc.atRight ? hc.pw + hc.edgeRight : -(hc.pw + hc.edgeLeft))
+        height: hc.ph * hc.t
+        // Unfold from the corner, keeping the base attached throughout the motion.
+        x: hc.atRight ? parent.width - hc.edgeRight - width : hc.edgeLeft
         y: hc.atBottom ? parent.height - hc.edgeBottom - height : hc.edgeTop
         visible: hc.t > 0.005
 
@@ -234,7 +233,7 @@ Item {
             contentHeight: panel.height * hc.sc
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
-            interactive: contentHeight > height
+            interactive: hc.t === 1 && contentHeight > height
 
             HotCornerPanel {
                 id: panel

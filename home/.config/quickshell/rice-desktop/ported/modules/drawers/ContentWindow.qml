@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../.." as Shadow
 import QtQuick.Controls
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -129,7 +130,7 @@ StyledWindow {
             readonly property rect box: root.frameBlur ? root.dockPanel.endBox : Qt.rect(0,0,0,0)
             x: box.x; y: box.y; width: box.width; height: box.height
         }
-        DrawerBlur { win: root; bounds: shadowHotCorner.joinedRect }
+        DrawerBlur { win: root; bounds: cornerBase.surface }
         DrawerBlur { win: root; bounds: panels.osdRect }
         DrawerBlur { win: root; bounds: panels.dashboardRect }
         DrawerBlur { win: root; bounds: panels.utilitiesRect }
@@ -299,7 +300,7 @@ StyledWindow {
         BlobRect {
             group: blobGroup
             deformScale: 0
-            readonly property rect box: root.dockPanel?.startBox ?? Qt.rect(0,0,0,0)
+            readonly property rect box: cornerBase.coversWing && !shadowHotCorner.atRight ? Qt.rect(0,0,0,0) : root.dockPanel?.startBox ?? Qt.rect(0,0,0,0)
             x: box.x; y: box.y
             implicitWidth: box.width; implicitHeight: box.height
             radius: 20
@@ -307,19 +308,67 @@ StyledWindow {
         BlobRect {
             group: blobGroup
             deformScale: 0
-            readonly property rect box: root.dockPanel?.endBox ?? Qt.rect(0,0,0,0)
+            readonly property rect box: cornerBase.coversWing && shadowHotCorner.atRight ? Qt.rect(0,0,0,0) : root.dockPanel?.endBox ?? Qt.rect(0,0,0,0)
             x: box.x; y: box.y
             implicitWidth: box.width; implicitHeight: box.height
             radius: 20
         }
         BlobRect {
+            id: cornerBase
             group: blobGroup
             deformScale: 0
-            readonly property rect bounds: shadowHotCorner.joinedRect
-            x: bounds.x; y: bounds.y
-            implicitWidth: bounds.width
-            implicitHeight: bounds.height
-            radius: root.borderRounding
+            readonly property rect box: shadowHotCorner.joinedRect
+            // Extend the material behind the edge, leaving content and input above the dock.
+            readonly property bool dockAtBase: !!root.dockPanel?.paintFrame && root.dockPanel.edge === (shadowHotCorner.atBottom ? "bottom" : "top")
+            readonly property rect wing: !dockAtBase ? Qt.rect(0,0,0,0) : shadowHotCorner.atRight ? root.dockPanel.endBox : root.dockPanel.startBox
+            // A wing narrower than the panel cannot support its outer curve.
+            readonly property bool meetsWing: wing.width > 0 && (shadowHotCorner.atRight ? wing.left <= box.left - 42 : wing.right >= box.right + 42)
+            readonly property bool coversWing: box.height > 0 && wing.width > 0 && !meetsWing
+            readonly property real extension: dockAtBase ? root.dockPanel.depth : root.borderThickness
+            readonly property real baseInset: meetsWing ? (shadowHotCorner.atBottom ? root.height - wing.top : wing.bottom) : root.borderThickness
+            readonly property rect surface: {
+                if (box.height <= 0) return box
+                const left = coversWing ? Math.min(box.left, wing.left) : box.left
+                const right = coversWing ? Math.max(box.right, wing.right) : box.right
+                return Qt.rect(left, box.y - (shadowHotCorner.atBottom ? 0 : extension), right - left, box.height + extension)
+            }
+            x: surface.x; y: surface.y
+            implicitWidth: surface.width
+            implicitHeight: surface.height
+            radius: Math.min(root.borderRounding, surface.height / 2)
+        }
+
+        // A concave shoulder runs tangent to both the panel and its supporting edge.
+        Shape {
+            id: shoulder
+            readonly property rect box: cornerBase.surface
+            readonly property real reach: Math.min(42, box.height / 3) * shadowHotCorner.t
+            visible: reach > 0 && !root.hasFullscreen
+            width: reach + 30
+            height: reach + cornerBase.baseInset
+            x: shadowHotCorner.atRight ? box.x - reach : box.right - 30
+            y: shadowHotCorner.atBottom ? box.bottom - height : box.y
+            transform: Scale {
+                origin.x: shoulder.width / 2
+                origin.y: shoulder.height / 2
+                xScale: shadowHotCorner.atRight ? 1 : -1
+                yScale: shadowHotCorner.atBottom ? 1 : -1
+            }
+            ShapePath {
+                fillColor: root.surfaceColour
+                strokeWidth: -1
+                startX: 0; startY: shoulder.reach
+                PathCubic {
+                    control1X: shoulder.reach * 0.72; control1Y: shoulder.reach
+                    control2X: shoulder.reach; control2Y: shoulder.reach * 0.72
+                    x: shoulder.reach; y: 0
+                }
+                PathLine { x: shoulder.width; y: 0 }
+                PathLine { x: shoulder.width; y: shoulder.height }
+                PathLine { x: shoulder.reach; y: shoulder.height }
+                PathLine { x: shoulder.reach; y: shoulder.reach }
+                PathLine { x: 0; y: shoulder.reach }
+            }
         }
 
         PanelBg {
