@@ -73,7 +73,7 @@ StyledWindow {
 
     name: "drawers"
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: shadowHotCorner.open || (fsTransitionProg > 0 && (contentItem.Config.general.showOverFullscreen || screenState.capture)) || (hasSpecialWorkspace && hasFullscreenOnNormalWs) ? WlrLayer.Overlay : WlrLayer.Top
+    WlrLayershell.layer: (shadowHotCorner.open && hasFullscreen) || (fsTransitionProg > 0 && (contentItem.Config.general.showOverFullscreen || screenState.capture)) || (hasSpecialWorkspace && hasFullscreenOnNormalWs) ? WlrLayer.Overlay : WlrLayer.Top
     // >>> shadow-notes: lets the dashboard take keyboard focus so you can type in Notes >>>
     // original: WlrLayershell.keyboardFocus: shadowDashboard.open || screenState.launcher || screenState.session ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     WlrLayershell.keyboardFocus: shadowDashboard.open || shadowHotCorner.open || screenState.launcher || screenState.session || screenState.dashboard || screenState.liveWallpaper || screenState.capture ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
@@ -129,6 +129,15 @@ StyledWindow {
             readonly property rect box: root.frameBlur ? root.dockPanel.endBox : Qt.rect(0,0,0,0)
             x: box.x; y: box.y; width: box.width; height: box.height
         }
+        DrawerBlur { win: root; bounds: shadowHotCorner.joinedRect }
+        DrawerBlur { win: root; bounds: panels.osdRect }
+        DrawerBlur { win: root; bounds: panels.dashboardRect }
+        DrawerBlur { win: root; bounds: panels.utilitiesRect }
+        DrawerBlur { win: root; bounds: panels.sidebarRect }
+        DrawerBlur { win: root; bounds: panels.popoutsRect }
+        DrawerBlur { win: root; bounds: panels.sessionRect }
+        DrawerBlur { win: root; bounds: panels.notificationsRect }
+        DrawerBlur { win: root; bounds: panels.exposedRect(panels.liveWallpaper) }
         Region {
             readonly property rect bounds: panels.launcherRect
             x: Math.round(bounds.x)
@@ -259,7 +268,7 @@ StyledWindow {
         // The SDF shader outputs its own antialiasing alpha. Fade the background only.
         opacity: root.linked ? root.dockPanel.glassOpacity : 1
         // Composite the overlapping shapes before applying translucent color once.
-        layer.enabled: !!root.dockPanel?.paintFrame && opacity < 1
+        layer.enabled: root.linked && opacity < 1
 
         BlobGroup {
             id: blobGroup
