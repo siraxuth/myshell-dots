@@ -56,7 +56,7 @@ Item {
         visible: root.floating && !root.curved
         anchors.fill: parent
         radius: 24
-        color: Qt.alpha(Colours.palette.m3surface, root.blur ? 0.79 : 1)
+        color: root.dock?.linked ? root.dock.glassColor : Qt.alpha(Colours.palette.m3surface, root.blur ? 0.79 : 1)
         border.width: 1
         border.color: Qt.alpha(Colours.palette.m3onSurface, 0.14)
     }
@@ -66,7 +66,7 @@ Item {
         anchors.centerIn: parent
         width: root.width + (root.sideDock ? 0 : 2 * root.flare)
         height: root.height + (root.sideDock ? 2 * root.flare : 0)
-        readonly property color tone: Qt.alpha(root.dock?.baseTone ?? Colours.palette.m3surface, root.blur ? 0.79 : 1)
+        readonly property color tone: root.dock?.linked ? root.dock.glassColor : Qt.alpha(root.dock?.baseTone ?? Colours.palette.m3surface, root.blur ? 0.79 : 1)
         readonly property string edge: root.launchEdge
         onToneChanged: requestPaint()
         onVisibleChanged: requestPaint()

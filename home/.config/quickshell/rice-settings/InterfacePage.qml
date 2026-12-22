@@ -226,7 +226,7 @@ Item {
                     height: icons.implicitHeight + 16 + (page.joined && page.vertical ? 24 : 0)
                     radius: 14
                     opacity: page.dv("enabled",false) ? 1 : .4
-                    readonly property color shade: page.dv("background",true) ? Qt.alpha(Services.Colours.palette.m3surface,page.matched ? 1 : Number(page.dv("opacity",.78))) : "transparent"
+                    readonly property color shade: page.dv("background",true) ? Qt.alpha(Services.Colours.palette.m3surface,glass.linked ? Number(glass.prefs.opacity ?? .70) : page.matched ? 1 : Number(page.dv("opacity",.78))) : "transparent"
                     color: page.joined ? "transparent" : shade
                     border.color: !page.joined && page.dv("background",true) ? "#25ffffff" : "transparent"
                     DockCurve {
@@ -317,6 +317,7 @@ Item {
                 onChosen: v => page.change("launcherMode",v)
             }
             ToggleRow {
+                visible: !glass.linked
                 label: "Launcher blur"
                 desc: "Blur behind the floating launcher on this display"
                 checked: page.dv("launcherBlur",false)
@@ -437,6 +438,7 @@ Item {
                 checked: page.dv("date",true); onToggled: v => page.change("date",v)
             }
             SectionTitle { text: "Appearance and behavior" }
+            SharedGlass { id: glass; ctl: page.ctl }
             ToggleRow {
                 label: "Background"
                 desc: "Draw a panel behind the icons"
@@ -444,14 +446,14 @@ Item {
                 onToggled: function(v) { page.change("background",v) }
             }
             ToggleRow {
-                visible: page.joined && page.dv("background",true)
+                visible: !glass.linked && page.joined && page.dv("background",true)
                 label: "Match screen border"
                 desc: "Use the solid border color for the dock and both corners."
                 checked: page.dv("matchEdge",true)
                 onToggled: v => page.change("matchEdge",v)
             }
             SliderRow {
-                visible: !page.matched && page.dv("background",true)
+                visible: !glass.linked && !page.matched && page.dv("background",true)
                 label: "Opacity"
                 desc: "Lower is more see-through"
                 from: 0.2; to: 1.0; step: 0.02; decimals: 2
@@ -459,7 +461,7 @@ Item {
                 onCommitted: function(x) { page.change("opacity",Number(x.toFixed(2))) }
             }
             ToggleRow {
-                visible: !page.matched && page.dv("background",true)
+                visible: !glass.linked && !page.matched && page.dv("background",true)
                 label: "Blur on all displays"
                 desc: "Shared compositor effect for transparent docks"
                 checked: page.ctl.dst.dock?.blur !== false

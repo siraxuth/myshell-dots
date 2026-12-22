@@ -134,15 +134,17 @@ Item {
 
         // ---------- appearance ----------
         SectionTitle { text: "Look" }
+        SharedGlass { id: glass; ctl: page.ctl }
         ToggleRow { label: "Grow out of the edge"; desc: "Attach to the selected edge or leave a small gap"; checked: page.v("attach", true) === true; onToggled: function(x) { page.setv("attach", x) } }
         SliderRow {
+            visible: !glass.linked
             label: "Transparency"
             desc: "Lower is more see-through. Starts at the transparency of your bar"
             from: 0.35; to: 1.0; step: 0.01; decimals: 2
             value: page.v("opacity", 0.9)
             onCommitted: function(x) { page.setv("opacity", x.toFixed(2)) }
         }
-        ToggleRow { label: "Blur"; desc: "Blur behind Dashboard and cap opacity at 82% while enabled"; checked: page.v("blur", true) === true; onToggled: function(x) { page.setv("blur", x) } }
+        ToggleRow { visible: !glass.linked; label: "Blur"; desc: "Blur behind Dashboard and cap opacity at 82% while enabled"; checked: page.v("blur", true) === true; onToggled: function(x) { page.setv("blur", x) } }
         SegRow {
             label: "Position"
             desc: "Which screen edge it opens from. Left and right: a tall panel with the tabs in a column"

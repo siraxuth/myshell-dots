@@ -335,6 +335,7 @@ ShellRoot {
         Dock {
             required property ShellScreen modelData
             screen: modelData
+            sharedStyle: root.cfg.dock ?? ({})
             dc: root.dockFor(modelData.name)
             customOutput: root.cfg.dockDisplays?.[modelData.name] ? modelData.name : ""
         }

@@ -53,7 +53,9 @@ The installer builds the native modules and Rust helper before deploying. It bac
 
 Open the launcher above a joined Dock or beside a vertical Dock. Type at least two characters to search apps and local names together. Try `file:report` or `folder:Documents` to narrow the results. Enter or click opens the selection with the default app. Search uses `fd` under your home directory, skips hidden and ignored paths, node_modules and target directories, and returns up to 24 local matches.
 
-**Settings → Dock → Launcher blur** applies per display. **Dashboard → Look → Blur** caps opacity at 82% while active. Lite and gaming overrides can disable effects. The desktop Visualizer uses libcava with the default audio output monitor through PulseAudio or PipeWire-Pulse.
+Enable **Match screen border, Dock and Dashboard** under **Settings → Dock → Appearance and behavior** or **Dashboard → Look** to share the background color, blur and opacity across displays. **Shared opacity** at 70% leaves the desktop visible. Turn shared styling off to restore independent preferences.
+
+With independent settings, **Settings → Dock → Launcher blur** applies per display. **Dashboard → Look → Blur** caps opacity at 82% while active. Lite and gaming overrides can disable effects. The desktop Visualizer uses libcava with the default audio output monitor through PulseAudio or PipeWire-Pulse.
 
 ### Vela Picker
 

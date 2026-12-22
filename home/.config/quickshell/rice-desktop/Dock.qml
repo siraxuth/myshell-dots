@@ -16,6 +16,11 @@ PanelWindow {
         Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/desktop-set"].concat(prefix,args))
     }
     property var dc: ({})
+    property var sharedStyle: ({})
+    readonly property bool linked: sharedStyle.sharedGlass === true
+    readonly property bool glassBlur: linked && sharedStyle.blur !== false && !Look.flat
+    readonly property real glassOpacity: Look.flat ? 1 : Number(sharedStyle.opacity ?? 0.70)
+    readonly property color glassColor: Qt.alpha(baseTone, glassOpacity)
     readonly property string edge: dc.position || "bottom"
     readonly property bool vert: edge === "left" || edge === "right"
     readonly property var state: Services.ShellState.forScreen(screen)
@@ -69,8 +74,8 @@ PanelWindow {
     readonly property int seam: joined ? Math.round(parts?.rootWindow?.borderThickness ?? 12) : 0
     readonly property int sweep: joined ? Number(dc.curve ?? 30) : 0
     readonly property color baseTone: parts?.rootWindow?.surfaceColour ?? "#13151a"
-    readonly property color panelColor: dc.background === false ? "transparent" : Qt.rgba(baseTone.r,baseTone.g,baseTone.b,(Look.flat || (joined && dc.matchEdge !== false)) ? 1 : Number(dc.opacity ?? .85))
-    readonly property bool launcherBlur: dc.launcherBlur === true && !Look.flat
+    readonly property color panelColor: dc.background === false ? "transparent" : linked ? glassColor : Qt.rgba(baseTone.r,baseTone.g,baseTone.b,(Look.flat || (joined && dc.matchEdge !== false)) ? 1 : Number(dc.opacity ?? .85))
+    readonly property bool launcherBlur: linked ? glassBlur : dc.launcherBlur === true && !Look.flat
     readonly property bool launcherOpen: !!(state?.launcher || parts?.panels?.launcher?.visible)
     readonly property bool dashboardOpen: !!(state?.dashboard || parts?.rootWindow?.shadowDashboard?.open)
     readonly property bool keepDashboard: dc.keepDashboard !== false
@@ -211,6 +216,30 @@ PanelWindow {
     readonly property var dashboardPanel: parts?.rootWindow?.shadowDashboard
     readonly property bool reserveDashboard: !!(dashboardPanel?.edgeOn && dashboardPanel.pos === edge && !besideTaskbar && !blocked)
     readonly property bool sensorHovered: sensorHover.hovered || barHover.hovered
+    BackgroundEffect.blurRegion: glassBlur && shown && dc.background !== false ? dockBlur : null
+    function blurBounds(panel, inset) {
+        const dx = vert ? 0 : inset, dy = vert ? inset : 0
+        // The frame behind this surface already blurs the outermost strip.
+        const strip = dock.joined ? dock.seam : 0
+        return panel.visible ? Qt.rect(
+            Math.round(panel.x) + dx + (edge === "left" ? strip : 0),
+            Math.round(panel.y) + dy + (edge === "top" ? strip : 0),
+            Math.max(0, Math.round(panel.width) - 2*dx - (vert ? strip : 0)),
+            Math.max(0, Math.round(panel.height) - 2*dy - (vert ? 0 : strip))) : Qt.rect(0,0,0,0)
+    }
+    Region {
+        id: dockBlur
+        readonly property rect box: dock.blurBounds(bar, dock.sweep)
+        x: box.x; y: box.y; width: box.width; height: box.height
+        Region {
+            readonly property rect box: dock.blurBounds(leftWing, dock.joined ? 20 : 5)
+            x: box.x; y: box.y; width: box.width; height: box.height
+        }
+        Region {
+            readonly property rect box: dock.blurBounds(rightWing, dock.joined ? 20 : 5)
+            x: box.x; y: box.y; width: box.width; height: box.height
+        }
+    }
     mask: Region {
         item: sensor
         // Pass the center of the physical edge through to the drawer window.

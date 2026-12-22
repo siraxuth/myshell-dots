@@ -33,9 +33,11 @@ Canvas {
         ctx.lineTo(w-s-r,0)
         ctx.bezierCurveTo(w-s-r*.5,0,w-s-5,4,w-s,h*.39)
         ctx.bezierCurveTo(w-s*.79,h*.64,w-s*.76,h,w,h)
-        // Keep the shoulders tangent to the frame, then cover the seam to the physical edge.
-        ctx.lineTo(w,depth)
-        ctx.lineTo(0,depth)
+        // Transparent surfaces must not tint the same strip twice.
+        if (fill.a >= 0.999) {
+            ctx.lineTo(w,depth)
+            ctx.lineTo(0,depth)
+        }
         ctx.closePath()
         ctx.fillStyle=fill
         ctx.fill()

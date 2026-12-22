@@ -190,6 +190,7 @@ Item {
     visible: cfg.enabled === true
     anchors.fill: parent
     readonly property rect joinedRect: Qt.rect(shell.x + shell.slideX * db.sc + db.earR * db.sc, shell.y + shell.slideY * db.sc, shell.sw * db.sc, shell.sh * db.sc)
+    property bool sharedSurface: false
     property color seamColor: "#18181b"
     property real seamThickness: 12
     readonly property alias edgeItem: edge
@@ -512,7 +513,7 @@ Item {
                 anchors.fill: parent
                 property real sw: shell.sw
                 property real sh: shell.sh
-                property color fill: db.p.bg
+                property color fill: db.sharedSurface ? db.seamColor : db.p.bg
                 property color stroke: "transparent"
                 onSwChanged: requestPaint()
                 onShChanged: requestPaint()
@@ -561,7 +562,7 @@ Item {
             }
             // a soft colored glow (Aurora)
             Rectangle {
-                visible: db.p.glow
+                visible: db.p.glow && !db.sharedSurface
                 x: (shell.width - shell.sw) / 2 + 30; width: shell.sw - 60
                 y: db.atTop ? 0 : shell.height - height
                 height: Math.min(140, shell.sh)

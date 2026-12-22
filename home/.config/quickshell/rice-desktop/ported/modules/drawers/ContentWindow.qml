@@ -96,23 +96,48 @@ StyledWindow {
         CAnim {}
     }
 
-    BackgroundEffect.blurRegion: panels.launcher.blur && panels.launcher.visible ? launcherBlur :
-                                 shadowDashboard.cfg.blur && shadowDashboard.t > 0.01 ? dashboardBlur : null
+    readonly property bool linked: dockPanel?.linked ?? false
+    readonly property bool frameBlur: linked && dockPanel.glassBlur && !hasFullscreen && dockPanel.glassOpacity < 1
+    readonly property bool blurDashboard: shadowDashboard.t > 0.01 && (linked ? frameBlur : shadowDashboard.cfg.blur === true)
+    readonly property bool blurLauncher: panels.launcher.blur && panels.launcher.visible
+    BackgroundEffect.blurRegion: frameBlur || blurDashboard || blurLauncher ? glassRegion : null
+
+    // Mask the four strips independently so the desktop inside the frame stays sharp.
     Region {
-        id: launcherBlur
-        readonly property rect bounds: panels.launcherRect
-        x: Math.round(bounds.x)
-        y: Math.round(bounds.y)
-        width: Math.round(bounds.width)
-        height: Math.round(bounds.height)
-    }
-    Region {
-        id: dashboardBlur
-        readonly property rect bounds: shadowDashboard.joinedRect
-        x: Math.round(bounds.x)
-        y: Math.round(bounds.y)
-        width: Math.round(bounds.width)
-        height: Math.round(bounds.height)
+        id: glassRegion
+        readonly property int edge: root.frameBlur ? Math.round(root.borderThickness) : 0
+        readonly property int barWidth: root.frameBlur ? Math.max(edge, bar.implicitWidth) : 0
+        readonly property int barHeight: root.frameBlur ? Math.max(edge, bar.implicitHeight) : 0
+        width: root.width
+        height: BarPosition.isTop(bar.position) ? barHeight : edge
+        Region {
+            width: root.width
+            height: BarPosition.isBottom(bar.position) ? glassRegion.barHeight : glassRegion.edge
+            y: root.height - height
+        }
+        Region {
+            width: BarPosition.isLeft(bar.position) ? glassRegion.barWidth : glassRegion.edge
+            height: root.height
+        }
+        Region {
+            width: BarPosition.isRight(bar.position) ? glassRegion.barWidth : glassRegion.edge
+            x: root.width - width
+            height: root.height
+        }
+        Region {
+            readonly property rect bounds: panels.launcherRect
+            x: Math.round(bounds.x)
+            y: Math.round(bounds.y)
+            width: root.blurLauncher ? Math.round(bounds.width) : 0
+            height: root.blurLauncher ? Math.round(bounds.height) : 0
+        }
+        Region {
+            readonly property rect bounds: shadowDashboard.joinedRect
+            x: Math.round(bounds.x)
+            y: Math.round(bounds.y)
+            width: root.blurDashboard ? Math.round(bounds.width) : 0
+            height: root.blurDashboard ? Math.round(bounds.height) : 0
+        }
     }
     Region { id: dashboardRegion; item: root.contentItem }
 
@@ -127,7 +152,8 @@ StyledWindow {
         overDock: nextToDock && root.dockPanel.sensorHovered
         taskbarEdge: nextToDock ? pos : bar.position
         taskbarThickness: nextToDock ? root.dockPanel.depth + (root.dockPanel.joined ? 0 : 12) : bar.isHorizontal ? bar.implicitHeight : bar.implicitWidth
-        seamColor: root.surfaceColour
+        sharedSurface: root.linked
+        seamColor: root.linked ? root.dockPanel.glassColor : root.surfaceColour
         seamThickness: root.borderThickness
         z: 100
     }
@@ -225,7 +251,8 @@ StyledWindow {
 
     Item {
         anchors.fill: parent
-        opacity: 1
+        // The SDF shader outputs its own antialiasing alpha. Fade the background only.
+        opacity: root.linked ? root.dockPanel.glassOpacity : 1
         layer.enabled: false
         layer.effect: MultiEffect {
             shadowEnabled: false
