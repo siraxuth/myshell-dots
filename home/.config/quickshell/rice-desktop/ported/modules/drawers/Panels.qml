@@ -182,7 +182,12 @@ Item {
         readonly property real sideOffset: Math.max(root.soundInset,sessionWrapper.sideOffset + session.width * (1 - session.offsetScale))
         HoverHandler { id: soundHover; enabled: root.soundBesideCorner }
 
-        anchors.verticalCenter: parent.verticalCenter
+        y: {
+            const box = root.hotCorner?.joinedRect
+            if (!root.soundOnSameSide || !box || box.height <= 0)
+                return (parent.height - height) / 2
+            return Math.max(0, Math.min(parent.height - height, box.y - root.y + (box.height - height) / 2))
+        }
         x: root.barOnRight ? sideOffset : parent.width - width - sideOffset
         clip: sidebar.visible || session.visible || root.soundBesideCorner
 

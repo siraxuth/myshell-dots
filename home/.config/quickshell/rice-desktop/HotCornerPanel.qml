@@ -10,17 +10,17 @@ Item {
     property var st: ({})
     property bool open: false
     readonly property bool recording: Services.Recorder.running
-    onOpenChanged: if (open) Services.Recorder.refresh()
+    onOpenChanged: if (open) { clock = new Date(); Services.Recorder.refresh() }
     property string hoverName: ""
     property bool showBg: true
     property date clock: new Date()
     signal act(string cmd, string arg, bool closeFirst)
     signal launch(var entry)
-    Timer { interval: 10000; running: pnl.open; repeat: true; triggeredOnStart: true; onTriggered: pnl.clock = new Date() }
-    function greeting() {
-        const h = clock.getHours()
-        return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
-    }
+    Timer { interval: 60000 - (pnl.clock.getSeconds() * 1000 + pnl.clock.getMilliseconds()); running: pnl.open; repeat: true; onTriggered: pnl.clock = new Date() }
+    property bool pinned: false
+    readonly property color highlight: pnl.acc === "#d4d4d4" ? "#85efd4" : pnl.acc
+    readonly property var sections: (cfg.sections || []).filter((name, i, list) =>
+        list.indexOf(name) === i && ["awake","apps","media","shot","toggles","record","wallpaper","colors"].includes(name))
 
     readonly property real rad: cfg.radius !== undefined ? cfg.radius : 26
     // cards sit 14px inside the panel: their corners follow the panel corner (concentric)
@@ -68,51 +68,65 @@ Item {
         width: parent.width - 28
         spacing: 10
 
-        // our own touch: a small greeting header with the time
         Item {
             id: head
-            visible: pnl.cfg.header !== false
             width: parent.width
-            height: visible ? 52 : 0
-            opacity: pnl.open ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 300 / pnl.speed } }
-            Rectangle {
-                id: hAv
+            height: pnl.cfg.header === false ? 36 : 74
+            T {
+                id: clockLabel
+                visible: pnl.cfg.header !== false
+                text: Qt.formatTime(pnl.clock, "HH:mm")
+                kind: "number"
+                font.pixelSize: head.width < 340 ? 32 : 44
+                font.letterSpacing: -2
+                font.bold: true
+                color: pnl.highlight
                 x: 4
-                anchors.verticalCenter: parent.verticalCenter
-                width: 38; height: 38; radius: 19
-                color: Qt.rgba(1, 1, 1, 0.08)
-                border.width: 1
-                border.color: pnl.acc
-                RoundImage { anchors.fill: parent; anchors.margins: 2; source: "file://" + Quickshell.env("HOME") + "/.face" }
+                y: (54 - height) / 2
             }
             Column {
-                anchors.left: hAv.right; anchors.leftMargin: 12
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 1
-                T { text: pnl.greeting() + ", " + Quickshell.env("USER"); font.pixelSize: 14; font.bold: true }
-                T { text: pnl.clock.toLocaleDateString(Qt.locale("en_US"), "dddd, d MMMM"); font.pixelSize: 11; color: "#9a9aa4" }
+                visible: clockLabel.visible
+                anchors.left: clockLabel.right; anchors.leftMargin: 14
+                anchors.right: headActions.left
+                y: 9
+                T { width: parent.width; text: pnl.clock.toLocaleDateString(Qt.locale("en_US"), "dddd"); font.bold: true; elide: Text.ElideRight }
+                T { width: parent.width; text: pnl.clock.toLocaleDateString(Qt.locale("en_US"), "d MMM yyyy"); font.pixelSize: 12; color: "#c1c8ce"; elide: Text.ElideRight }
             }
-            T {
-                anchors.right: parent.right; anchors.rightMargin: 6
-                anchors.verticalCenter: parent.verticalCenter
-                kind: "number"
-                text: pnl.clock.toLocaleTimeString(Qt.locale("en_US"), "HH:mm")
-                font.pixelSize: 26
-                font.bold: true
-                color: pnl.acc
+            Row {
+                id: headActions
+                anchors.right: parent.right
+                y: clockLabel.visible ? 9 : 0
+                spacing: 5
+                HcPill { glyph: "󰐃"; primary: pnl.pinned; width: 36; onClicked: pnl.pinned = !pnl.pinned }
+                HcPill { glyph: "󰅖"; width: 36; onClicked: pnl.act("close", "", true) }
+            }
+            Row {
+                visible: clockLabel.visible
+                anchors.bottom: parent.bottom
+                spacing: 3
+                Repeater {
+                    model: 60
+                    Rectangle {
+                        width: (head.width - 177) / 60
+                        height: index % 5 === 0 ? 10 : 4
+                        y: 10 - height
+                        radius: 1
+                        color: index <= pnl.clock.getMinutes() ? pnl.highlight : "#43ffffff"
+                    }
+                }
             }
         }
 
         Repeater {
-            model: pnl.cfg.sections ? pnl.cfg.sections : []
+            model: pnl.sections
             delegate: Item {
                 id: sec
-                readonly property real k: pnl.open ? 1 : 0
+                property real k: pnl.open ? 1 : 0
                 width: col.width
                 height: ld.item ? ld.item.height : 0
+                visible: height > 0
                 opacity: k
-                transform: Translate { y: (1 - sec.k) * 14 }
+                Behavior on k { NumberAnimation { duration: 140 / pnl.speed } }
                 Loader {
                     id: ld
                     width: parent.width
@@ -132,14 +146,6 @@ Item {
         color: Qt.rgba(1, 1, 1, pnl.cfg.card_alpha !== undefined ? pnl.cfg.card_alpha : 0.05)
         border.width: 1
         border.color: Qt.rgba(1, 1, 1, 0.04)
-    }
-    component HcBubble: Rectangle {
-        property string glyph: ""
-        property bool on: false
-        width: 44; height: 44; radius: 22
-        color: on ? pnl.acc : Qt.rgba(1, 1, 1, 0.07)
-        Behavior on color { ColorAnimation { duration: 180 } }
-        T { kind: "icon"; anchors.centerIn: parent; text: parent.glyph; font.pixelSize: 20; color: parent.on ? pnl.accFg : "#F6F5F4" }
     }
     component HcPill: Rectangle {
         id: pb
@@ -162,7 +168,7 @@ Item {
             anchors.centerIn: parent
             spacing: 7
             T { kind: "icon"; visible: pb.glyph.length > 0; text: pb.glyph; font.pixelSize: 15; color: (pb.primary || pb.danger) ? (pb.danger ? "#ffffff" : pnl.accFg) : "#F6F5F4"; anchors.verticalCenter: parent.verticalCenter }
-            T { text: pb.label; font.pixelSize: 13; font.bold: pb.primary || pb.danger; color: (pb.primary || pb.danger) ? (pb.danger ? "#ffffff" : pnl.accFg) : "#F6F5F4"; anchors.verticalCenter: parent.verticalCenter }
+            T { visible: pb.label.length > 0; text: pb.label; font.pixelSize: 13; font.bold: pb.primary || pb.danger; color: (pb.primary || pb.danger) ? (pb.danger ? "#ffffff" : pnl.accFg) : "#F6F5F4"; anchors.verticalCenter: parent.verticalCenter }
         }
         MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pb.clicked() }
     }
@@ -256,7 +262,7 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     text: "Loading color schemes..."
                     font.pixelSize: 12
-                    color: "#7a7a84"
+                    color: "#bdc2ce"
                 }
             }
         }
@@ -265,86 +271,32 @@ Item {
     Component {
         id: awakeC
         HcCard {
-            height: 72
-            HcBubble { id: ab; x: 14; anchors.verticalCenter: parent.verticalCenter; glyph: "󰅶"; on: pnl.st.awake === true }
-            Column {
-                anchors.left: ab.right; anchors.leftMargin: 12
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 2
-                T { text: "Keep Awake"; font.pixelSize: 15; font.bold: true }
-                T { text: pnl.st.awake ? "The screen will not lock or sleep" : "Normal power management"; font.pixelSize: 12; color: "#9a9aa4" }
-            }
-            HcSwitch { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; checked: pnl.st.awake === true; onToggled: pnl.act("awake", "", false) }
+            height: 48
+            T { x: 14; anchors.verticalCenter: parent.verticalCenter; kind: "icon"; text: "󰅶"; font.pixelSize: 21; color: pnl.st.awake ? pnl.highlight : "#c1c8ce" }
+            T { x: 48; anchors.verticalCenter: parent.verticalCenter; text: "Keep awake"; font.bold: true }
+            HcSwitch { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; checked: pnl.st.awake === true; onToggled: pnl.act("awake", "", false) }
         }
     }
 
     Component {
         id: recordC
         HcCard {
-            height: recCol.implicitHeight + 28
-            Column {
-                id: recCol
-                x: 14; y: 14
-                width: parent.width - 28
-                spacing: 12
-                Item {
-                    width: parent.width
-                    height: 44
-                    HcBubble { id: rb; glyph: pnl.recording ? "󰑊" : "󰕧"; on: pnl.recording === true; anchors.verticalCenter: parent.verticalCenter }
-                    Column {
-                        anchors.left: rb.right; anchors.leftMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 2
-                        T { text: "Screen Recorder"; font.pixelSize: 15; font.bold: true }
-                        T { text: pnl.recording ? (Services.Recorder.pending ? "Starting…" : (Services.Recorder.paused ? "Paused  " : "Recording  ") + pnl.elapsed()) : "Ready"; font.pixelSize: 12; color: pnl.recording ? "#ff8080" : "#9a9aa4" }
-                    }
-                }
-                Row {
-                    spacing: 8
-                    visible: pnl.recording !== true
-                    HcPill { primary: true; glyph: "󰕧"; label: "Choose what to record"; onClicked: pnl.act("capture-record", "", true) }
-                }
-                T { visible: pnl.recording !== true; width: parent.width; text: "Choose a display, app window or area, then set system audio."; font.pixelSize: 11; color: "#9a9aa4"; wrapMode: Text.WordWrap }
-                Row {
-                    visible: pnl.recording
-                    spacing: 8
-                    HcPill { visible: !Services.Recorder.pending; glyph: Services.Recorder.paused ? "" : ""; label: Services.Recorder.paused ? "Resume" : "Pause"; onClicked: Services.Recorder.togglePause() }
-                    HcPill { danger: true; glyph: "󰓛"; label: "Stop recording"; onClicked: Services.Recorder.stop() }
-                }
-                Item {
-                    width: parent.width
-                    height: 22
-                    T { kind: "icon"; text: "󰉹"; font.pixelSize: 15; color: "#c8c8cc"; anchors.verticalCenter: parent.verticalCenter }
-                    T { x: 24; text: "Recordings"; font.pixelSize: 13; color: "#c8c8cc"; anchors.verticalCenter: parent.verticalCenter }
-                    T {
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        kind: "icon"; text: "󰉋"; font.pixelSize: 15
-                        color: fm.containsMouse ? "#F6F5F4" : "#8a8a8a"
-                        MouseArea { id: fm; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pnl.act("folder", "recordings", true) }
-                    }
-                }
-                T {
-                    visible: !(pnl.recordings && pnl.recordings.length > 0)
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: "No recordings yet"
-                    font.pixelSize: 12
-                    color: "#7a7a84"
-                    bottomPadding: 4
-                }
-                Repeater {
-                    model: pnl.recordings ? pnl.recordings.slice(0, 3) : []
-                    delegate: Rectangle {
-                        width: recCol.width
-                        height: 38
-                        radius: 10
-                        color: rm.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.03)
-                        T { kind: "icon"; x: 10; anchors.verticalCenter: parent.verticalCenter; text: "󰈱"; font.pixelSize: 15; color: "#c8c8cc" }
-                        T { x: 34; width: parent.width - 120; anchors.verticalCenter: parent.verticalCenter; text: modelData.name; font.pixelSize: 12; elide: Text.ElideMiddle }
-                        T { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: modelData.time; font.pixelSize: 11; color: "#8a8a8a" }
-                        MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pnl.act("show", modelData.path, true) }
-                    }
-                }
+            height: 58
+            Row {
+                anchors.left: parent.left; anchors.leftMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 9
+                Rectangle { width: 10; height: 10; radius: 5; color: "#ff847f"; anchors.verticalCenter: parent.verticalCenter }
+                T { text: !pnl.recording ? "Record" : Services.Recorder.pending ? "Starting…" : pnl.elapsed(); font.bold: true }
+            }
+            Row {
+                anchors.right: parent.right; anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                HcPill { visible: !pnl.recording; glyph: "󰕧"; label: "Set up"; onClicked: pnl.act("capture-record", "", true) }
+                HcPill { visible: pnl.recording && !Services.Recorder.pending; glyph: Services.Recorder.paused ? "" : ""; label: col.width < 330 ? "" : Services.Recorder.paused ? "Resume" : "Pause"; onClicked: Services.Recorder.togglePause() }
+                HcPill { visible: pnl.recording; danger: true; glyph: "󰓛"; label: "Stop"; onClicked: Services.Recorder.stop() }
+                HcPill { visible: !pnl.recording; glyph: "󰉋"; width: 36; onClicked: pnl.act("folder", "recordings", true) }
             }
         }
     }
@@ -352,35 +304,15 @@ Item {
     Component {
         id: shotC
         HcCard {
-            height: shotCol.implicitHeight + 28
-            Column {
-                id: shotCol
-                x: 14; y: 14
-                width: parent.width - 28
-                spacing: 12
-                Item {
-                    width: parent.width
-                    height: 44
-                    HcBubble { id: sb; glyph: "󰄀"; anchors.verticalCenter: parent.verticalCenter }
-                    Column {
-                        anchors.left: sb.right; anchors.leftMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 2
-                        T { text: "Screenshot"; font.pixelSize: 15; font.bold: true }
-                        T { text: pnl.cfg.clipboard === false ? "Saved to Screenshots" : "Saved and copied to clipboard"; font.pixelSize: 12; color: "#9a9aa4" }
-                    }
-                    T {
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        kind: "icon"; text: "󰉋"; font.pixelSize: 15
-                        color: sfm.containsMouse ? "#F6F5F4" : "#8a8a8a"
-                        MouseArea { id: sfm; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pnl.act("folder", "screenshots", true) }
-                    }
-                }
-                Row {
-                    spacing: 8
-                    HcPill { primary: true; glyph: "󰊓"; label: "Screen"; onClicked: pnl.act("shot", "full", true) }
-                    HcPill { glyph: "󰆞"; label: "Region"; onClicked: pnl.act("shot", "region", true) }
-                }
+            height: pnl.st.tools?.grim === false ? 0 : 58
+            T { x: 12; anchors.verticalCenter: parent.verticalCenter; text: "Capture"; font.bold: true; visible: parent.width >= 338 }
+            Row {
+                anchors.right: parent.right; anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                HcPill { primary: true; glyph: "󰊓"; label: "Screen"; onClicked: pnl.act("shot", "full", true) }
+                HcPill { visible: pnl.st.tools?.slurp !== false; glyph: "󰆞"; label: "Region"; onClicked: pnl.act("shot", "region", true) }
+                HcPill { glyph: "󰉋"; width: 36; onClicked: pnl.act("folder", "screenshots", true) }
             }
         }
     }
@@ -399,44 +331,42 @@ Item {
                 wallpaper: { n: "Wallpaper", on: false, g: "󰋩", a: "wallpaper", close: true },
                 lock: { n: "Lock screen", on: false, g: "󰌾", a: "lock", close: true }
             })
-            height: tCol.implicitHeight + 28
-            Column {
-                id: tCol
-                x: 14; y: 14
-                width: parent.width - 28
-                spacing: 12
-                Item {
-                    width: parent.width
-                    height: 20
-                    T { text: "Quick Toggles"; font.pixelSize: 14; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
-                    T { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: pnl.hoverName; font.pixelSize: 12; color: "#9a9aa4" }
-                }
+            readonly property var actions: (pnl.cfg.toggles || []).filter(k => defs[k] && pnl.st.tools?.[({wifi:"nmcli", bluetooth:"bluetoothctl", mic:"wpctl", dnd:"swaync-client"})[k]] !== false)
+            height: actions.length ? tFlow.implicitHeight : 0
+            color: "transparent"
+            border.width: 0
+            Item {
+                anchors.fill: parent
                 Flow {
                     id: tFlow
                     width: parent.width
                     spacing: 8
                     Repeater {
-                        model: pnl.cfg.toggles ? pnl.cfg.toggles : []
+                        model: tc.actions
                         delegate: Rectangle {
                             readonly property var d: tc.defs[modelData]
-                            readonly property int n: pnl.cfg.toggles ? pnl.cfg.toggles.length : 5
+                            readonly property int n: tc.actions.length
                             readonly property int cols: n <= 5 ? Math.max(1, n) : Math.ceil(n / 2)
                             width: Math.floor((tFlow.width - 8 * (cols - 1)) / cols)
-                            height: 48
-                            radius: 16
+                            height: 64
+                            radius: 14
                             color: d.on ? (tm.containsMouse ? Qt.lighter(pnl.acc, 1.08) : pnl.acc)
                                         : (tm.containsMouse ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(1, 1, 1, 0.07))
                             Behavior on color { ColorAnimation { duration: 180 } }
                             scale: tm.pressed ? 0.94 : 1
                             Behavior on scale { NumberAnimation { duration: 100 } }
-                            T { kind: "icon"; anchors.centerIn: parent; text: d.g; font.pixelSize: 20; color: d.on ? pnl.accFg : "#F6F5F4" }
+                            T { kind: "icon"; anchors.horizontalCenter: parent.horizontalCenter; y: 8; text: d.g; font.pixelSize: 21; color: d.on ? pnl.accFg : "#F6F5F4" }
+                            T {
+                                y: 39; width: parent.width; horizontalAlignment: Text.AlignHCenter
+                                text: ({dnd:"Quiet",gaming:"Game",mic:"Mic",bluetooth:"BT",wallpaper:"Walls",lock:"Lock"})[d.a] || d.n
+                                font.pixelSize: 11; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 9
+                                color: d.on ? pnl.accFg : "#f6f5f4"
+                            }
                             MouseArea {
                                 id: tm
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onEntered: pnl.hoverName = d.n + (d.a === "settings" || d.a === "wallpaper" || d.a === "lock" ? "" : (d.on ? " · on" : " · off"))
-                                onExited: pnl.hoverName = ""
                                 onClicked: pnl.act(d.a, "", d.close)
                             }
                         }
@@ -451,12 +381,19 @@ Item {
         HcCard {
             id: mc
             readonly property var player: {
-                const l = Mpris.players.values
+                const l = Mpris.players.values.filter(p => !p.dbusName.endsWith(".playerctld") && (p.isPlaying || (p.trackTitle && p.canTogglePlaying)))
                 for (let i = 0; i < l.length; i++) if (l[i].isPlaying) return l[i]
                 return l.length > 0 ? l[0] : null
             }
-            height: 72
-            HcBubble { id: mb; x: 14; anchors.verticalCenter: parent.verticalCenter; glyph: "󰎈"; on: mc.player !== null && mc.player.isPlaying }
+            height: player ? 76 : 0
+            color: Qt.rgba(pnl.highlight.r,pnl.highlight.g,pnl.highlight.b,0.12)
+            RoundImage {
+                id: mb
+                x: 10; anchors.verticalCenter: parent.verticalCenter
+                width: 54; height: 54; cornerRadius: 10
+                source: mc.player?.trackArtUrl || ""
+                fallback: "󰎈"
+            }
             Column {
                 anchors.left: mb.right; anchors.leftMargin: 12
                 anchors.right: ctl.left; anchors.rightMargin: 8
@@ -473,6 +410,8 @@ Item {
                 Repeater {
                     model: [{ g: "󰒮", a: "prev" }, { g: "󰐊", a: "toggle" }, { g: "󰒭", a: "next" }]
                     delegate: Rectangle {
+                        enabled: !!mc.player && (index === 0 ? mc.player.canGoPrevious : index === 1 ? mc.player.canTogglePlaying : mc.player.canGoNext)
+                        opacity: enabled ? 1 : 0.32
                         width: 34; height: 34; radius: 17
                         color: mm.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
                         T {
@@ -567,7 +506,7 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     text: "No wallpapers found in ~/Pictures/Wallpapers"
                     font.pixelSize: 12
-                    color: "#7a7a84"
+                    color: "#bdc2ce"
                 }
             }
         }
@@ -584,8 +523,9 @@ Item {
                 if (q.length === 0) {
                     const pins = pnl.cfg.apps || []
                     for (let i = 0; i < pins.length && out.length < 8; i++) {
-                        const e = DesktopEntries.heuristicLookup(pins[i])
-                        if (e) out.push(e)
+                        const fallback = ({kitty:"com.mitchellh.ghostty", "org.gnome.Nautilus":"thunar"})[pins[i]]
+                        const e = DesktopEntries.heuristicLookup(pins[i]) || (fallback ? DesktopEntries.heuristicLookup(fallback) : null)
+                        if (e && !e.noDisplay && !out.includes(e)) out.push(e)
                     }
                     return out
                 }
@@ -604,16 +544,21 @@ Item {
                 return out.slice(0, 8)
             }
             function iconFor(e) {
-                const p = e && e.icon ? Quickshell.iconPath(e.icon, true) : ""
+                const icon = e?.icon || ""
+                if (icon.startsWith("/")) return "file://" + icon
+                if (icon.startsWith("file:")) return icon
+                const p = icon ? Quickshell.iconPath(icon, true) : ""
+                if (p.toString() === "" && icon === "discord") return "file:///opt/Discord/discord.png"
                 return p !== "" ? p : Quickshell.iconPath("application-x-executable", true)
             }
             Connections { target: pnl; function onOpenChanged() { if (!pnl.open) { ac.query = ""; search.text = "" } } }
-            height: aCol.implicitHeight + 28
+            height: aCol.implicitHeight
+            color: "transparent"
+            border.width: 0
             Column {
                 id: aCol
-                x: 14; y: 14
-                width: parent.width - 28
-                spacing: 12
+                width: parent.width
+                spacing: 6
                 Rectangle {
                     width: parent.width
                     height: 40
@@ -641,7 +586,7 @@ Item {
                         visible: search.text.length === 0
                         text: "Search apps"
                         font.pixelSize: 13
-                        color: "#7a7a84"
+                        color: "#bdc2ce"
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onClicked: search.forceActiveFocus(); z: -1 }
                     Rectangle {
@@ -660,13 +605,13 @@ Item {
                     }
                 }
                 Grid {
-                    columns: 4
+                    columns: ac.results.length <= 5 ? Math.max(1,ac.results.length) : 4
                     spacing: 6
                     Repeater {
                         model: ac.results
                         delegate: Rectangle {
-                            width: Math.floor((aCol.width - 18) / 4)
-                            height: 76
+                            width: Math.floor((aCol.width + 6) / parent.columns) - 6
+                            height: 66
                             radius: 14
                             color: apm.containsMouse ? Qt.rgba(1, 1, 1, 0.09) : "transparent"
                             Behavior on color { ColorAnimation { duration: 140 } }
@@ -676,16 +621,17 @@ Item {
                                 width: 34; height: 34
                                 sourceSize.width: 64; sourceSize.height: 64
                                 source: ac.iconFor(modelData)
+                                onStatusChanged: if (status === Image.Error && modelData.icon === "discord" && !source.toString().startsWith("file:")) source = "file:///opt/Discord/discord.png"
                                 asynchronous: true
                                 scale: apm.containsMouse ? 1.12 : 1
                                 Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
                             }
                             T {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                y: 52
+                                y: 47
                                 width: parent.width - 8
                                 horizontalAlignment: Text.AlignHCenter
-                                text: modelData.name
+                                text: modelData.id === "thunar" ? "Thunar" : modelData.name
                                 font.pixelSize: 11
                                 elide: Text.ElideRight
                             }
@@ -699,7 +645,7 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     text: ac.query.length > 0 ? "No apps match “" + ac.query + "”" : "Pin apps in Settings > Hot corners"
                     font.pixelSize: 12
-                    color: "#7a7a84"
+                    color: "#bdc2ce"
                 }
             }
         }

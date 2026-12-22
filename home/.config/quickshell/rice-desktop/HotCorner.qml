@@ -56,7 +56,7 @@ Item {
         tAnim.start()
     }
 
-    function refresh() { if (!stateProc.running) stateProc.running = true }
+    function refresh() { if (open && visible && !stateProc.running) stateProc.running = true }
     function run(cmd, arg, closeFirst) {
         if (closeFirst) hc.open = false
         if (cmd === "capture-record") {
@@ -67,7 +67,9 @@ Item {
         if (cmd === "close") {
             return
         } else if (cmd === "allapps") {
-            Quickshell.execDetached(["bash", "-c", "sleep 0.25; \"$HOME/.local/bin/rice-launch\""])
+            const screen = Quickshell.screens.find(s => s.name === hc.screenName)
+            const state = screen ? ShellState.forScreen(screen) : ShellState.forActive()
+            if (state) state.launcher = true
         } else if (cmd === "settings") {
             Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/rice-settings\""])
         } else if (cmd === "wallpaper") {
@@ -145,10 +147,10 @@ Item {
     // ---- live status while open
     Process {
         id: stateProc
-        command: ["bash", "-c", "\"$HOME/.local/bin/rice-hotcorner\" state"]
+        command: [Quickshell.env("HOME") + "/.local/bin/rice-hotcorner", "state", "panel"]
         stdout: StdioCollector { onStreamFinished: { try { hc.st = JSON.parse(text) } catch (e) { } } }
     }
-    Timer { interval: 1500; running: hc.open; repeat: true; triggeredOnStart: true; onTriggered: hc.refresh() }
+    Timer { interval: 4000; running: hc.open && hc.visible; repeat: true; onTriggered: hc.refresh() }
     Timer { id: soon; interval: 450; onTriggered: hc.refresh() }
     Timer { id: later; interval: 1600; onTriggered: hc.refresh() }
 
@@ -164,20 +166,21 @@ Item {
             onHoveredChanged: { if (hovered) { leaveTimer.stop(); graceTimer.stop() } else if (hc.open && !hover.hovered) leaveTimer.restart() }
         }
         MouseArea {
+            id: triggerMouse
             anchors.fill: parent
             hoverEnabled: true
             onEntered: if (hc.armed && !hc.open) openTimer.restart()
             onExited: { openTimer.stop(); hc.armed = true }
-            onClicked: hc.open = !hc.open
+            onClicked: { openTimer.stop(); hc.open = !hc.open }
         }
     }
-    Timer { id: openTimer; interval: Math.max(1, hc.cfg.delay !== undefined ? hc.cfg.delay : 150); onTriggered: hc.open = true }
+    Timer { id: openTimer; interval: Math.max(1, hc.cfg.delay !== undefined ? hc.cfg.delay : 150); onTriggered: if (hc.visible && triggerMouse.containsMouse && hc.armed) hc.open = true }
 
     // ---- close when the pointer leaves
     Timer {
         id: leaveTimer
         interval: 380
-        onTriggered: if (hc.cfg.close_on_leave !== false && !hover.hovered && !trigHover.hovered && !areaHover.hovered && !hc.soundHovered) shotCheck.running = true
+        onTriggered: if (hc.cfg.close_on_leave !== false && !panel.pinned && !hover.hovered && !trigHover.hovered && !areaHover.hovered && !hc.soundHovered) shotCheck.running = true
     }
     // a screenshot (Print) is being taken while the panel is open: stay, so the panel can be in the picture
     Process {
@@ -186,7 +189,7 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 if (text.trim() === "1") { shotWait.restart(); return }
-                if (!hover.hovered && !trigHover.hovered && !areaHover.hovered && !hc.soundHovered) hc.open = false
+                if (!panel.pinned && !hover.hovered && !trigHover.hovered && !areaHover.hovered && !hc.soundHovered) hc.open = false
             }
         }
     }
@@ -195,14 +198,15 @@ Item {
         // opened but the pointer never came into the panel
         id: graceTimer
         interval: 1400
-        onTriggered: if (hc.cfg.close_on_leave !== false && !hover.hovered && !trigHover.hovered && !areaHover.hovered && !hc.soundHovered) hc.open = false
+        onTriggered: if (hc.cfg.close_on_leave !== false && !panel.pinned && !hover.hovered && !trigHover.hovered && !areaHover.hovered && !hc.soundHovered) hc.open = false
     }
     onAvailableChanged: if (!available) open = false
+    onVisibleChanged: if (!visible) open = false
     onCornerChanged: if (open) { tAnim.stop(); t = 1 }
     onOpenChanged: {
         animateTo(open ? 1 : 0)
         if (open) { refresh(); graceTimer.restart() }
-        else { graceTimer.stop(); leaveTimer.stop() }
+        else { armed = !trigHover.hovered; panel.pinned = false; graceTimer.stop(); leaveTimer.stop(); shotWait.stop(); openTimer.stop() }
     }
 
     Item {
@@ -234,6 +238,8 @@ Item {
 
             HotCornerPanel {
                 id: panel
+                width: Math.min(hc.cfg.width || 400, (hc.width - hc.edgeLeft - hc.edgeRight) / hc.sc)
+                onPinnedChanged: if (!pinned && hc.open) graceTimer.restart()
                 showBg: false
                 cfg: hc.cfg
                 st: hc.st
