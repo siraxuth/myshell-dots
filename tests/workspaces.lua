@@ -7,7 +7,9 @@ local spaces = {
 }
 top.active_workspace, bottom.active_workspace = spaces[2], spaces[3]
 local active, keys, result = bottom, {}
+local removed
 hl = {
+    on = function(_, callback) removed = callback end,
     get_active_monitor = function() return active end,
     get_active_window = function() return {workspace = active.active_workspace} end,
     get_workspaces = function() return spaces end,
@@ -19,7 +21,11 @@ hl = {
     },
     dispatch = function(action) result = action end,
 }
-dofile("home/.config/hypr/vela-workspaces.lua")
+local temp = os.tmpname()
+local env = setmetatable({io = {open = function(_, mode) return io.open(temp, mode) end},
+    os = {getenv = function() return "test" end, rename = function() return true end}}, {__index = _G})
+local loadBindings = assert(loadfile("home/.config/hypr/vela-workspaces.lua", "t", env))
+loadBindings()
 local function check(key, expected)
     result = nil
     keys["CTRL + SUPER + " .. key]()
@@ -29,6 +35,18 @@ check("SHIFT + DOWN", "move7")
 check("SHIFT + LEFT", nil)
 check("RIGHT", "focus7")
 check("SHIFT + SPACE", "focus8")
+spaces[6] = {id = 8, monitor = bottom}
+bottom.active_workspace = spaces[6]
+loadBindings()
+check("LEFT", "focus2")
+check("SHIFT + RIGHT", "move7")
+check("SHIFT + SPACE", "focus9")
+spaces[7] = {id = 9, monitor = bottom}
+bottom.active_workspace = spaces[7]
+check("LEFT", "focus8")
+check("RIGHT", "focus7")
+removed(table.remove(spaces))
+removed(table.remove(spaces))
 active = top
 check("SHIFT + RIGHT", nil)
 check("SHIFT + UP", "move1")
@@ -36,3 +54,4 @@ check("LEFT", "focus1")
 check("SHIFT + SPACE", "focus8")
 top.active_special_workspace = spaces[5]
 check("SHIFT + UP", nil)
+os.remove(temp)

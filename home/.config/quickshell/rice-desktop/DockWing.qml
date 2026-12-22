@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Services.SystemTray
+import Quickshell.Io
 import Shadow.Config
 import qs.ported.services as Services
 import qs.ported.utils as Utils
@@ -26,10 +27,19 @@ Item {
     readonly property var monitor: Services.Hypr.monitorFor(dock.screen)
     readonly property int current: monitor?.activeWorkspace?.id ?? 1
     readonly property int windowSize: Math.max(1,Math.min(10,Math.floor((budget-60)/30)))
+    FileView {
+        id: orderFile
+        path: wing.spaces && wing.enabledGroup ? Quickshell.env("XDG_RUNTIME_DIR") + "/hypr/"
+            + Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") + "/vela-order" : ""
+        watchChanges: true
+        onFileChanged: reload()
+    }
     readonly property var localSpaces: {
         if (!spaces || !enabledGroup || !monitor) return []
+        const order = orderFile.text().split(" ").map(Number)
+        const rank = id => order.includes(id) ? order.indexOf(id) : order.length + id
         return Services.Hypr.workspaces.values.filter(w => w.id > 0 && w.monitor === monitor)
-            .map(w => w.id).sort((a,b) => a-b)
+            .map(w => w.id).sort((a,b) => rank(a)-rank(b))
     }
     readonly property var spacesList: {
         const start = Math.max(0, Math.min(localSpaces.length - windowSize,
