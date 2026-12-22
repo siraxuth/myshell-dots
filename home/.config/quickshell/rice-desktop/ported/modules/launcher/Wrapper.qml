@@ -55,7 +55,11 @@ Item {
     Component.onCompleted: Qt.callLater(() => Apps) // Load apps on init
 
     Behavior on offsetScale {
-        Anim { type: root.curved ? Anim.FastEffects : Anim.DefaultSpatial }
+        NumberAnimation {
+            duration: root.shouldBeActive ? 265 : 195
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.shouldBeActive ? [0.20, 0.72, 0.22, 1, 1, 1] : [0.42, 0, 0.65, 1, 1, 1]
+        }
     }
 
     Rectangle {
@@ -109,7 +113,7 @@ Item {
 
         x: root.launchEdge === "left" ? 0 : root.launchEdge === "right" ? root.width - width : (root.width - width) / 2
         y: root.launchEdge === "bottom" ? root.height - height : 0
-        opacity: root.curved ? Math.max(0, (root.progress - 0.22) / 0.78) : 1
+        opacity: root.curved ? root.progress * root.progress * (3 - 2 * root.progress) : 1
 
         active: root.shouldBeActive || root.visible
 

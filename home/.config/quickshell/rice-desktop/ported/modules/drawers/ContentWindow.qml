@@ -100,27 +100,22 @@ StyledWindow {
     readonly property bool blurLauncher: panels.launcher.blur && panels.launcher.visible
     BackgroundEffect.blurRegion: frameBlur || blurDashboard || blurLauncher ? glassRegion : null
 
-    // Mask the four strips independently so the desktop inside the frame stays sharp.
+    // Use the same inner outline for the shader and the compositor, including the taskbar.
+    readonly property real frameLeft: BarPosition.isLeft(bar.position) ? bar.implicitWidth : borderThickness
+    readonly property real frameRight: BarPosition.isRight(bar.position) ? bar.implicitWidth : borderThickness
+    readonly property real frameTop: BarPosition.isTop(bar.position) ? bar.implicitHeight : borderThickness
+    readonly property real frameBottom: BarPosition.isBottom(bar.position) ? bar.implicitHeight : borderThickness
     Region {
         id: glassRegion
-        readonly property int edge: root.frameBlur ? Math.round(root.borderThickness) : 0
-        readonly property int barWidth: root.frameBlur ? Math.max(edge, bar.implicitWidth) : 0
-        readonly property int barHeight: root.frameBlur ? Math.max(edge, bar.implicitHeight) : 0
-        width: root.width
-        height: BarPosition.isTop(bar.position) ? barHeight : edge
+        width: root.frameBlur ? root.width : 0
+        height: root.frameBlur ? root.height : 0
         Region {
-            width: root.width
-            height: BarPosition.isBottom(bar.position) ? glassRegion.barHeight : glassRegion.edge
-            y: root.height - height
-        }
-        Region {
-            width: BarPosition.isLeft(bar.position) ? glassRegion.barWidth : glassRegion.edge
-            height: root.height
-        }
-        Region {
-            width: BarPosition.isRight(bar.position) ? glassRegion.barWidth : glassRegion.edge
-            x: root.width - width
-            height: root.height
+            intersection: Intersection.Subtract
+            x: Math.ceil(root.frameLeft)
+            y: Math.ceil(root.frameTop)
+            width: Math.max(0, root.width - x - Math.ceil(root.frameRight))
+            height: Math.max(0, root.height - y - Math.ceil(root.frameBottom))
+            radius: Math.ceil(root.borderRounding)
         }
         Region {
             readonly property rect box: root.frameBlur ? root.dockPanel.middleBox : Qt.rect(0,0,0,0)
@@ -278,10 +273,10 @@ StyledWindow {
             anchors.margins: -50 // Make border thicker to smooth out bulge from closed drawers
             group: blobGroup
             radius: root.borderRounding
-            borderLeft: (BarPosition.isLeft(bar.position) ? bar.implicitWidth : root.borderThickness) - anchors.margins - root.sdfBorderOffset
-            borderRight: (BarPosition.isRight(bar.position) ? bar.implicitWidth : root.borderThickness) - anchors.margins - root.sdfBorderOffset
-            borderTop: (BarPosition.isTop(bar.position) ? bar.implicitHeight : root.borderThickness) - anchors.margins - root.sdfBorderOffset
-            borderBottom: (BarPosition.isBottom(bar.position) ? bar.implicitHeight : root.borderThickness) - anchors.margins - root.sdfBorderOffset
+            borderLeft: root.frameLeft - anchors.margins - root.sdfBorderOffset
+            borderRight: root.frameRight - anchors.margins - root.sdfBorderOffset
+            borderTop: root.frameTop - anchors.margins - root.sdfBorderOffset
+            borderBottom: root.frameBottom - anchors.margins - root.sdfBorderOffset
         }
 
         BlobRect {
