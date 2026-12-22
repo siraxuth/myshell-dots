@@ -11,6 +11,7 @@ for keys, action in pairs({
 }) do
     hl.bind(keys, hl.dsp.exec_cmd(bin .. "vela " .. action))
 end
+hl.bind("CTRL + SUPER + code:25", hl.dsp.exec_cmd(bin .. "desktop-set edit on"))
 hl.window_rule({
     name = "vela-picker",
     match = { class = "^io[.]vela[.]Picker$" },

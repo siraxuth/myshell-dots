@@ -15,7 +15,7 @@ HYPRLOCK = HOME + "/.config/hypr/hyprlock.conf"
 SOURCE_LINE = "source = ~/.config/hypr/rice-lock.conf"
 
 WIDGETS = ["weather", "media", "resources", "usercard", "calendar", "visualizer", "battery", "todo", "focus", "notes"]
-# what the widget editor stores per widget (Settings > Desktop > Edit widgets, or SUPER+ALT+W)
+# what the widget editor stores per widget (Settings > Desktop > Edit widgets, or CTRL+SUPER+W)
 GEOM = ("x", "y", "scale", "w", "h", "opacity", "bg", "style", "flip", "color", "font", "focus", "thickness", "bands", "rounding", "softness")
 STYLES = {"visualizer": ["bars", "mirror", "wave", "dots"], "clock": ["digital", "line", "cookie", "pixel"]}
 # visualizer colors; clock fonts (the same ones as the lock screen clock, rice-fonts downloads them)
@@ -37,6 +37,8 @@ DEFAULTS = {
     "widgetAdapt": True,      # text and cards turn light or dark with the wallpaper behind each widget
     "autoHide": False,       # widgets hide while windows are open (Settings > Desktop)      # blurred wallpaper behind the widget cards (Settings > Desktop > Widgets)
     "editing": False,
+    "editOutput": "",
+    "shareWidgets": True,
 }
 CHOICES = {"placement": ["draggable", "leastBusy", "mostBusy"], "style": ["digital", "line", "cookie", "pixel"], "font": list(FONTS)}
 
@@ -73,6 +75,12 @@ def load():
     except Exception:
         raw = {}
     c = merge(DEFAULTS, raw)
+    profiles = raw.get("widgetDisplays", {})
+    c["widgetDisplays"] = {}
+    if isinstance(profiles, dict):
+        for name, profile in profiles.items():
+            if name and isinstance(profile, dict):
+                c["widgetDisplays"][name] = merge({k: DEFAULTS[k] for k in ("clock", "widgets")}, profile)
     # keep saved positions, sizes and looks
     for w in WIDGETS + ["clock"]:
         if w == "clock":
@@ -257,7 +265,23 @@ def main(a):
             save(c)
         print(json.dumps(c))
         return
-    shared = c["dock"]
+    if cmd == "widget-sharing":
+        if len(a) != 4 or not a[3]:
+            die("widget-sharing on|off PRIMARY")
+        c["shareWidgets"] = tobool(a[2])
+        if not c["shareWidgets"] and not c["widgetDisplays"]:
+            c["widgetDisplays"][a[3]] = {k: c[k] for k in ("clock", "widgets")}
+        save(c)
+        return
+    base = c
+    if cmd == "widget-screen":
+        if len(a) < 4 or not a[2] or a[3] not in ("pos", "geom", "widget", "clock", "reset-pos", "reset-widget", "wset"):
+            die("widget-screen OUTPUT ACTION")
+        if not c["shareWidgets"]:
+            c = base["widgetDisplays"].setdefault(a[2], {k: copy.deepcopy(DEFAULTS[k]) for k in ("clock", "widgets")})
+        cmd = a[3]
+        a = [a[0], cmd] + a[4:]
+    shared = base["dock"]
     output = ""
     if cmd == "dock-screen":
         if len(a) < 4 or not a[2].strip() or len(a[2]) > 256:
@@ -376,6 +400,16 @@ def main(a):
     elif cmd == "edit":
         v = a[2] if len(a) > 2 else "toggle"
         c["editing"] = (not c.get("editing")) if v == "toggle" else tobool(v)
+        c["editOutput"] = ""
+        if c["editing"]:
+            if len(a) > 3:
+                c["editOutput"] = a[3]
+            else:
+                try:
+                    monitors = json.loads(subprocess.check_output(["hyprctl", "-j", "monitors"], timeout=1))
+                    c["editOutput"] = next((m["name"] for m in monitors if m.get("focused")), "")
+                except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+                    pass
     elif cmd == "reset-pos":
         for w in WIDGETS:
             for k in ("x", "y", "scale", "w", "h"):
@@ -384,8 +418,8 @@ def main(a):
             c["clock"].pop(k, None)
     else:
         die("unknown command: " + cmd)
-    c["dock"] = shared
-    save(c)
+    base["dock"] = shared
+    save(base)
     # a clock font that is not on this computer yet: download it, then start the widgets again (they read fonts at start)
     if (cmd == "clock" and a[2] == "font") or (cmd == "wset" and a[2] == "clock" and a[3] == "font"):
         font_wanted(c["clock"].get("font", "default"))

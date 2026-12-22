@@ -362,6 +362,8 @@ PanelWindow {
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 18
+        z: 60
+        scale: Math.min(1, (ed.width - 24) / width)
         width: hintRow.implicitWidth + 28
         height: 34
         radius: 17
@@ -370,10 +372,24 @@ PanelWindow {
         border.color: Qt.rgba(1, 1, 1, 0.08)
         Row {
             id: hintRow
+            Rectangle {
+                width: scopeLabel.implicitWidth + 24
+                height: 26
+                radius: 13
+                color: scopeMouse.containsMouse ? "#ffffff" : Look.accent
+                T { id: scopeLabel; anchors.centerIn: parent; text: ed.root.shared ? "Shared  ·  Separate displays" : "Separate  ·  Share layout"; color: "#101116"; font.pixelSize: 12; font.bold: true }
+                MouseArea {
+                    id: scopeMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { ed.sel = ""; ed.root.toggleSharing() }
+                }
+            }
             anchors.centerIn: parent
             spacing: 10
             T { kind: "icon"; text: ""; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-            T { text: "Editing widgets  ·  drag to move  ·  pull a corner to resize  ·  arrows nudge  ·  Esc to finish"; font.pixelSize: 12; color: "#d0d0d4"; anchors.verticalCenter: parent.verticalCenter }
+            T { text: ed.root.scr.name + "  ·  Drag to move  ·  Resize from corners  ·  Esc to finish"; font.pixelSize: 12; color: "#d0d0d4"; anchors.verticalCenter: parent.verticalCenter }
         }
     }
 

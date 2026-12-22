@@ -7,6 +7,18 @@ Item {
     id: page
     property var ctl
 
+    readonly property bool shared: ctl.dst.shareWidgets !== false
+    property string selectedOutput: ""
+    readonly property string output: Quickshell.screens.find(s => s.name === selectedOutput)?.name
+        ?? page.Window.window?.screen?.name ?? Quickshell.screens[0]?.name ?? ""
+    readonly property var layoutData: shared ? ctl.dst : (ctl.dst.widgetDisplays?.[output] ?? {})
+    function run(args) {
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/desktop-set"].concat(args.map(String)))
+    }
+    function change(...args) {
+        run(["widget-screen", output].concat(args))
+    }
+
     readonly property var widgets: [
         { key: "weather", label: "Weather", icon: "", desc: "Temperature and sky" },
         { key: "media", label: "Media player", icon: "", desc: "Now playing + controls" },
@@ -26,7 +38,7 @@ Item {
         { k: "google", n: "Google", d: "Soft cards in your theme color" },
         { k: "outline", n: "Outline", d: "No fill, just a thin line" }
     ]
-    function wv(id, key, d) { const w = page.ctl.dst.widgets; return w && w[id] && w[id][key] !== undefined ? w[id][key] : d }
+    function wv(id, key, d) { const w = page.layoutData.widgets; return w && w[id] && w[id][key] !== undefined ? w[id][key] : d }
     property color accent: "#9ec9bd"
     Process {
         command: ["bash", "-c", "sed -n 's/^@define-color accent *\\(#[0-9a-fA-F]\\{6\\}\\).*/\\1/p' \"$HOME/.config/waybar/colors.css\" 2>/dev/null | head -1"]
@@ -62,11 +74,11 @@ Item {
     Timer { id: todoDelay; interval: 450; onTriggered: todoProc.running = true }
 
     function wOn(k) {
-        const w = page.ctl.dst.widgets
+        const w = page.layoutData.widgets
         return w && w[k] ? w[k].enabled === true : false
     }
     function cv(k, d) {
-        const c = page.ctl.dst.clock
+        const c = page.layoutData.clock
         return c && c[k] !== undefined ? c[k] : d
     }
 
@@ -98,6 +110,21 @@ Item {
             spacing: 10
 
             T { kind: "title"; text: "Widgets"; font.pixelSize: 16; font.bold: true }
+            SegRow {
+                label: "Widget layout"
+                desc: "Separate layouts keep their own widgets, positions and styles."
+                options: [{label: "Shared", value: "on"}, {label: "Separate", value: "off"}]
+                current: page.shared ? "on" : "off"
+                onChosen: v => page.run(["widget-sharing", v, Quickshell.screens[0].name])
+            }
+            SegRow {
+                visible: !page.shared
+                label: "Display"
+                desc: "Choose the screen to edit."
+                options: Quickshell.screens.map(s => ({label: s.name, value: s.name}))
+                current: page.output
+                onChosen: v => page.selectedOutput = v
+            }
             // the widget editor on the desktop (Settings closes so you can see it)
             Rectangle {
                 width: parent.width
@@ -126,14 +153,14 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/desktop-set\" edit on"])
+                        page.run(["edit", "on", page.output])
                         Qt.quit()
                     }
                 }
             }
             T {
                 width: parent.width
-                text: "Switch a widget on to put it on the desktop. Edit widgets opens the editor on your desktop: add widgets, drag them, pull a corner to resize, change style and opacity. Shortcut: SUPER + ALT + W."
+                text: "Switch a widget on to put it on the desktop. Edit widgets opens the editor on your desktop: add widgets, drag them, pull a corner to resize, change style and opacity. Press Ctrl + Win + W on the display you want to edit."
                 color: Ui.muted
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
@@ -183,7 +210,7 @@ Item {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: page.ctl.dset("widget", modelData.key, card.on ? "off" : "on")
+                                onClicked: page.change("widget", modelData.key, card.on ? "off" : "on")
                             }
                             Rectangle {
                                 x: 14
@@ -208,7 +235,7 @@ Item {
                                 anchors.rightMargin: 14
                                 y: 22
                                 checked: card.on
-                                onToggled: function(v) { page.ctl.dset("widget", modelData.key, v ? "on" : "off") }
+                                onToggled: function(v) { page.change("widget", modelData.key, v ? "on" : "off") }
                             }
                         }
                     }
@@ -233,7 +260,7 @@ Item {
             }
             Row {
                 spacing: 8
-                Pill { label: "Reset widget positions"; onClicked: page.ctl.dreset() }
+                Pill { label: "Reset widget positions"; onClicked: page.change("reset-pos") }
             }
 
             // ---------- theme ----------
@@ -312,21 +339,21 @@ Item {
                 desc: "Round bars, a mirror, a wave or dots"
                 options: [{ label: "Bars", value: "bars" }, { label: "Mirror", value: "mirror" }, { label: "Wave", value: "wave" }, { label: "Dots", value: "dots" }]
                 current: page.wv("visualizer", "style", "bars")
-                onChosen: function(v) { page.ctl.dwset("visualizer", "style", v) }
+                onChosen: function(v) { page.change("wset", "visualizer", "style", v) }
             }
             SegRow {
                 label: "Color"
                 desc: "Your Theme color, a gradient from it, rainbow, or white (black on a light wallpaper)"
                 options: [{ label: "Theme", value: "accent" }, { label: "Gradient", value: "gradient" }, { label: "Rainbow", value: "rainbow" }, { label: "White / black", value: "mono" }]
                 current: page.wv("visualizer", "color", "accent")
-                onChosen: function(v) { page.ctl.dwset("visualizer", "color", v) }
+                onChosen: function(v) { page.change("wset", "visualizer", "color", v) }
             }
             SegRow {
                 label: "Direction"
                 desc: "Grow up from the bottom, or hang down from the top"
                 options: [{ label: "Up", value: "off" }, { label: "Down", value: "on" }]
                 current: (page.wv("visualizer", "flip", false) === true || page.wv("visualizer", "flip", false) === "on") ? "on" : "off"
-                onChosen: function(v) { page.ctl.dwset("visualizer", "flip", v) }
+                onChosen: function(v) { page.change("wset", "visualizer", "flip", v) }
             }
 
             // ---------- to-do ----------
@@ -387,13 +414,13 @@ Item {
                 label: "Enable"
                 desc: "Show a clock on the desktop"
                 checked: page.cv("enabled", false) === true
-                onToggled: function(v) { page.ctl.dset("clock", "enabled", v ? "on" : "off") }
+                onToggled: function(v) { page.change("clock", "enabled", v ? "on" : "off") }
             }
             ToggleRow {
                 label: "Show only when locked"
                 desc: "Hide it on the desktop"
                 checked: page.cv("onlyLocked", false) === true
-                onToggled: function(v) { page.ctl.dset("clock", "onlyLocked", v ? "on" : "off") }
+                onToggled: function(v) { page.change("clock", "onlyLocked", v ? "on" : "off") }
             }
             SegRow {
                 label: "Placement strategy"
@@ -404,7 +431,7 @@ Item {
                     { label: "Most busy", value: "mostBusy" }
                 ]
                 current: page.cv("placement", "draggable")
-                onChosen: function(v) { page.ctl.dset("clock", "placement", v) }
+                onChosen: function(v) { page.change("clock", "placement", v) }
             }
             SegRow {
                 label: "Clock style"
@@ -416,7 +443,7 @@ Item {
                     { label: "Pixel", value: "pixel" }
                 ]
                 current: page.cv("style", "digital")
-                onChosen: function(v) { page.ctl.dset("clock", "style", v) }
+                onChosen: function(v) { page.change("clock", "style", v) }
             }
 
             Column {
@@ -464,7 +491,7 @@ Item {
                                 color: ft.on ? "#F6F5F4" : "#9a9aa4"
                             }
                             MouseArea { id: fm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: { page.ctl.dwset("clock", "font", modelData.k); if (!ft.here) page.ctl.status = "Downloading " + modelData.n + "..." } }
+                                onClicked: { page.change("wset", "clock", "font", modelData.k); if (!ft.here) page.ctl.status = "Downloading " + modelData.n + "..." } }
                         }
                     }
                 }
