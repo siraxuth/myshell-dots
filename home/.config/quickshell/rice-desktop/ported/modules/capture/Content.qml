@@ -13,6 +13,7 @@ Item {
     id: root
 
     required property ScreenState screenState
+    required property color surfaceColor
     property string mode: "shot"
     property string target: ""
     property string monitorName: ""
@@ -96,9 +97,7 @@ Item {
         anchors.fill: parent
         implicitHeight: body.implicitHeight + body.anchors.margins * 2
         radius: Tokens.rounding.large
-        color: Colours.palette.m3surface
-        border.width: 1
-        border.color: Colours.palette.m3surface
+        color: root.surfaceColor
 
         ColumnLayout {
             id: body

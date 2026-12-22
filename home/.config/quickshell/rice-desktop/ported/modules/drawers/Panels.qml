@@ -50,6 +50,7 @@ Item {
     readonly property alias toasts: toasts
     readonly property alias sidebar: sidebar
 
+    readonly property rect captureRect: exposedRect(capture)
     readonly property rect dashboardRect: exposedRect(dashboard)
     readonly property rect launcherRect: exposedRect(launcher)
     readonly property rect utilitiesRect: exposedRect(utilities)
@@ -69,6 +70,7 @@ Item {
         const rounding = Config.border.rounding;
         return Qt.rect(bounds.x - rounding, 0, bounds.width + rounding * 2, Math.max(Config.border.minThickness, borderThickness, bar.implicitHeight, dashboard.visible ? bounds.y + bounds.height : 0));
     }
+    property Matrix4x4 captureTransform
     property Matrix4x4 dashboardTransform
     property Matrix4x4 launcherTransform
     property Matrix4x4 sessionTransform
@@ -104,7 +106,7 @@ Item {
         const geometry = panelGeometry(panel);
         // Reading the matrix makes deformation changes invalidate this binding;
         // mapToItem also includes the actual slide and parent coordinates.
-        const transform = panel === dashboard ? dashboardTransform : panel === launcher ? launcherTransform : panel === session ? sessionTransform : panel === sidebar ? sidebarTransform : panel === osd ? osdTransform : panel === notifications ? notificationsTransform : panel === utilities ? utilitiesTransform : null;
+        const transform = panel === capture ? captureTransform : panel === dashboard ? dashboardTransform : panel === launcher ? launcherTransform : panel === session ? sessionTransform : panel === sidebar ? sidebarTransform : panel === osd ? osdTransform : panel === notifications ? notificationsTransform : panel === utilities ? utilitiesTransform : null;
         const matrix = transform?.matrix;
         let bounds = matrix ? panel.mapToItem(root.parent, Qt.rect(0, 0, geometry.width, geometry.height)) : geometry;
         if (panel.parent !== root && panel.parent.clip)

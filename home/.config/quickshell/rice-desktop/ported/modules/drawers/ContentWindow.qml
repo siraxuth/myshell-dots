@@ -96,10 +96,13 @@ StyledWindow {
     }
 
     readonly property bool linked: dockPanel?.linked ?? false
-    readonly property bool frameBlur: linked && dockPanel.glassBlur && !hasFullscreen && dockPanel.glassOpacity < 1
-    readonly property bool blurDashboard: shadowDashboard.t > 0.01 && (linked ? frameBlur : shadowDashboard.cfg.blur === true)
+    readonly property bool glassBlur: linked && dockPanel.glassBlur && dockPanel.glassOpacity < 1
+    readonly property bool frameBlur: glassBlur && !hasFullscreen
+    readonly property bool dashboardBlur: linked ? glassBlur : shadowDashboard.cfg.blur === true
+    readonly property bool blurDashboard: shadowDashboard.visible && shadowDashboard.t > 0.01 && dashboardBlur
+    readonly property bool blurCapture: panels.capture.visible && dashboardBlur
     readonly property bool blurLauncher: panels.launcher.blur && panels.launcher.visible
-    BackgroundEffect.blurRegion: frameBlur || blurDashboard || blurLauncher ? glassRegion : null
+    BackgroundEffect.blurRegion: frameBlur || blurDashboard || blurCapture || blurLauncher ? glassRegion : null
 
     // Use the same inner outline for the shader and the compositor, including the taskbar.
     readonly property real frameLeft: BarPosition.isLeft(bar.position) ? bar.implicitWidth : borderThickness
@@ -133,6 +136,7 @@ StyledWindow {
         DrawerBlur { win: root; bounds: cornerBase.surface }
         DrawerBlur { win: root; bounds: panels.osdRect }
         DrawerBlur { win: root; bounds: panels.dashboardRect }
+        DrawerBlur { win: root; bounds: panels.captureRect; blur: root.blurCapture }
         DrawerBlur { win: root; bounds: panels.utilitiesRect }
         DrawerBlur { win: root; bounds: panels.sidebarRect }
         DrawerBlur { win: root; bounds: panels.popoutsRect }
@@ -158,7 +162,9 @@ StyledWindow {
 
     Shadow.DashboardContent {
         id: shadowDashboard
-        enabled: !root.screenState.liveWallpaper
+        enabled: !root.screenState.liveWallpaper && !root.screenState.capture
+        visible: cfg.enabled === true && !root.screenState.capture
+        onEnabledChanged: if (!enabled && open) close()
         screenName: root.screen.name
         parent: root.contentItem
         readonly property bool nextToDock: !!(root.dockPanel?.visible && root.dockPanel.keepDashboard && root.dockPanel.edge === pos)
@@ -382,6 +388,8 @@ StyledWindow {
             id: captureBg
 
             panel: panels.capture
+            implicitWidth: root.linked ? panel.width : 0
+            implicitHeight: root.linked ? panel.height : 0
             deformAmount: 0.1
         }
 
@@ -499,6 +507,8 @@ StyledWindow {
             utilities.horizontalStretch: (sidebarBg.rawDeformMatrix.m11 - 1) / 2 + 1
             utilities.deformMatrix: utilsBg.rawDeformMatrix
 
+            capture.surfaceColor: root.linked ? "transparent" : shadowDashboard.p.bg
+            captureTransform: captureTransformMatrix
             dashboardTransform: dashTransform
             launcherTransform: launchTransform
             sessionTransform: sessTransform
@@ -513,6 +523,7 @@ StyledWindow {
                 matrix: dashBg.deformMatrix
             }
             capture.transform: Matrix4x4 {
+                id: captureTransformMatrix
                 matrix: captureBg.deformMatrix
             }
             liveWallpaper.transform: Matrix4x4 {

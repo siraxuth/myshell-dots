@@ -9,6 +9,7 @@ Item {
     id: root
 
     required property ScreenState screenState
+    required property color surfaceColor
 
     readonly property bool needsKeyboard: screenState.capture
     readonly property bool shouldBeActive: screenState.capture
@@ -45,6 +46,7 @@ Item {
         active: root.shouldBeActive || root.visible
 
         sourceComponent: Content {
+            surfaceColor: root.surfaceColor
             screenState: root.screenState
         }
     }
