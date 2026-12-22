@@ -84,6 +84,16 @@ Emoji data comes from [Unicode Emoji 17](https://unicode.org/Public/17.0.0/emoji
 
 Add `~/.local/bin` to your PATH for short commands. Configure input languages in Hyprland, for example `us,th`. Vela reads the active keyboard and does not overwrite your keyboard settings.
 
+### App notifications
+
+Open **Settings → Notifications → App notifications**. Select **Pop-up**, **Center** (silent history) or **Off** for Instagram and Liney. Add other applications using the exact name they send to SwayNC. The per-app sound switch controls Vela’s chime. Apps that play their own sounds have separate controls.
+
+**Send test** exercises local desktop delivery. **Refresh** shows the last time SwayNC received a notification from the app separately from tests and backup alerts. Vela stores timestamps only for these diagnostics. The notification center retains its own history.
+
+- Keep Instagram open in Brave for the optional unread backup. An increase in a leading count like `(2)` in the Instagram window title triggers a generic alert after a short delay. A recent native alert suppresses the backup. For native push, check Brave’s site permission, push messaging and Instagram’s notification preferences.
+- Liney skips the open conversation while it has focus. Enable desktop notifications in Liney and switch to another window to check for incoming messages.
+- If both tests are silent, check Do Not Disturb and the inhibition status at the top of the section.
+
 ### Troubleshooting and rollback
 
 Run `vela status` and `journalctl --user -u rice-desktop.service -b -n 60`. For missing imports, rebuild after upgrading Qt and check that the native libraries are installed in `~/.local/share/shadow-shell/native/qml`. For rollback, remove the Lua include, stop the service from an unlocked desktop, restore the matching backup paths under your home directory, then run `systemctl --user daemon-reload`. Backups contain replaced files only.

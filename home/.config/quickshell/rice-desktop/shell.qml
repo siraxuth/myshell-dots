@@ -335,6 +335,7 @@ ShellRoot {
 
     // ---- dashboard (middle of the bar edge, SUPER + W for wallpapers)
 
+    InstagramAlerts {}
     Ported.ImportedUi { host: root }
     IdlePolicy {}
     PowerEfficiency {}

@@ -8,6 +8,7 @@ python3 - <<'PY'
 import json,os,subprocess,tempfile
 from pathlib import Path
 for f in Path('home/.local/bin').iterdir():
+ if not f.is_file(): continue
  raw=f.read_bytes()
  first=raw.splitlines()[0]
  if b"python" in first: compile(raw, str(f), 'exec')
@@ -28,5 +29,6 @@ with tempfile.TemporaryDirectory() as tmp:
 PY
 cargo test --locked --manifest-path home/.config/quickshell/rice-desktop/ported/backend/shadow-capture/Cargo.toml --release
 cargo test --release --locked --manifest-path native/picker/Cargo.toml
+python3 -B tests/app-alerts.py
 python3 tests/dock-fit.py
 python3 tests/launcher-viz.py

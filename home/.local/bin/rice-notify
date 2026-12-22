@@ -222,11 +222,8 @@ def write_config(c):
     wc.setdefault("mpris", {"image-size": 56, "image-radius": 12})
     wc.setdefault("volume", {"label": chr(0xF057E)})
     wc.setdefault("buttons-grid", {"actions": []})
-    # sound for new notifications: swaync runs rice-sound, which checks Do Not Disturb itself
+    # The receive hook tracks delivery even when the global sound is off.
     scripts = j.get("scripts") if isinstance(j.get("scripts"), dict) else {}
-    scripts.pop("rice-sound", None)
-    if c["sound"] != "off":
-        scripts["rice-sound"] = {"exec": RUN + " rice-sound notify", "app-name": ".*", "run-on": "receive"}
     # swaync removes a notification when you click it (only "resident" ones stay). With keep_clicked
     # rice-notify keep puts a quiet copy back right away: muted (no popup, no sound), resident (stays
     # when clicked again), and the next click on it does nothing special.
@@ -250,6 +247,8 @@ def write_config(c):
         widgets = panel.pop("widget-config", {})
         j.update(panel)
         j.setdefault("widget-config", {}).update(widgets)
+    from vela_alerts import configure, prefs
+    configure(j, prefs())
     j["script-fail-notify"] = False
     tmp = SWCFG + ".tmp"
     os.makedirs(SW, exist_ok=True)

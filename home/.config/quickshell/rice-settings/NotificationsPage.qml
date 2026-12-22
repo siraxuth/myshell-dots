@@ -92,6 +92,8 @@ Item {
             Btn { icon: ""; text: "Open panel"; onClicked: page.tool("panel") }
         }
 
+        AppAlerts { ctl: page.ctl }
+
         // ---------- clicking ----------
         SectionTitle { text: "Clicking a notification"; sub: "The sound for new notifications is in Sfx & sounds now." }
         ToggleRow {
