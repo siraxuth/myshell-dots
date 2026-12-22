@@ -15,13 +15,14 @@ Item {
     readonly property bool shouldBeActive: screenState.launcher && Config.launcher.enabled
 
     readonly property var dock: ShellState.componentsFor(screenState.modelData)?.dockPanel
-    readonly property bool floating: !!(dock && (dock.visible ? dock.floatingLauncher : dock.launcherBlur))
+    readonly property bool floating: !!(dock?.visible || dock?.launcherBlur)
     readonly property bool blur: floating && dock.launcherBlur
-    readonly property bool curved: floating && dock.joined && dock.dc.launcherMode === "classic"
+    readonly property bool curved: !!(dock?.visible && dock.joined && dock.dc.launcherMode === "classic")
+    readonly property real flare: curved ? Math.min(26, dock.sweep) : 0
     readonly property string launchEdge: floating && dock.visible ? dock.edge : "bottom"
     readonly property bool sideDock: launchEdge === "left" || launchEdge === "right"
-    readonly property real clearance: floating ? (dock.visible ? dock.depth + (curved ? 6 : 14) : 14) : 0
-    readonly property real launchGap: floating ? clearance - 24 * offsetScale : 0
+    readonly property real clearance: floating ? (dock.visible ? dock.depth + (curved ? -panels.borderThickness - 1 : 14) : 14) : 0
+    readonly property real launchGap: floating ? clearance - (curved ? 48 : 24) * offsetScale : 0
     readonly property real maxHeight: {
         let max = parent.height + Tokens.padding.extraLarge - clearance - (floating ? 36 : 0);
         if (screenState.dashboard)
@@ -52,12 +53,50 @@ Item {
     }
 
     Rectangle {
-        visible: root.floating
+        visible: root.floating && !root.curved
         anchors.fill: parent
-        radius: root.curved ? 30 : 24
-        color: Qt.alpha(root.curved ? root.dock.baseTone : Colours.palette.m3surface, root.blur ? 0.79 : 1)
+        radius: 24
+        color: Qt.alpha(Colours.palette.m3surface, root.blur ? 0.79 : 1)
         border.width: 1
         border.color: Qt.alpha(Colours.palette.m3onSurface, 0.14)
+    }
+    // Draw in bottom-edge coordinates, then rotate to the current output edge.
+    Canvas {
+        visible: root.curved
+        anchors.centerIn: parent
+        width: root.width + (root.sideDock ? 0 : 2 * root.flare)
+        height: root.height + (root.sideDock ? 2 * root.flare : 0)
+        readonly property color tone: Qt.alpha(root.dock?.baseTone ?? Colours.palette.m3surface, root.blur ? 0.79 : 1)
+        readonly property string edge: root.launchEdge
+        onToneChanged: requestPaint()
+        onVisibleChanged: requestPaint()
+        onEdgeChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            const c = getContext("2d")
+            c.reset()
+            const w = root.sideDock ? height : width
+            const h = root.sideDock ? width : height
+            const f = root.flare
+            const r = Math.min(28, h / 3, (w - 2*f) / 3)
+            if (r <= 0) return
+            if (edge === "top") { c.translate(0,height); c.scale(1,-1) }
+            if (edge === "left") { c.translate(width,0); c.rotate(Math.PI/2) }
+            if (edge === "right") { c.translate(0,height); c.rotate(-Math.PI/2) }
+            c.beginPath()
+            c.moveTo(0,h)
+            c.arcTo(f,h,f,h-f,f)
+            c.lineTo(f,r)
+            c.arcTo(f,0,f+r,0,r)
+            c.lineTo(w-f-r,0)
+            c.arcTo(w-f,0,w-f,r,r)
+            c.lineTo(w-f,h-f)
+            c.arcTo(w-f,h,w,h,f)
+            c.closePath()
+            c.fillStyle = tone
+            c.fill()
+        }
     }
     Loader {
         id: content

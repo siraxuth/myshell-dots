@@ -70,12 +70,11 @@ PanelWindow {
     readonly property int sweep: joined ? Number(dc.curve ?? 30) : 0
     readonly property color baseTone: parts?.rootWindow?.surfaceColour ?? "#13151a"
     readonly property color panelColor: dc.background === false ? "transparent" : Qt.rgba(baseTone.r,baseTone.g,baseTone.b,(Look.flat || (joined && dc.matchEdge !== false)) ? 1 : Number(dc.opacity ?? .85))
-    readonly property bool floatingLauncher: joined || dc.launcherMode !== "classic"
     readonly property bool launcherBlur: dc.launcherBlur === true && !Look.flat
-    readonly property bool launcherOpen: !!(parts?.panels?.launcher?.shouldBeActive || parts?.panels?.launcher?.visible)
+    readonly property bool launcherOpen: !!(state?.launcher || parts?.panels?.launcher?.visible)
     readonly property bool dashboardOpen: !!(state?.dashboard || parts?.rootWindow?.shadowDashboard?.open)
     readonly property bool keepDashboard: dc.keepDashboard !== false
-    readonly property bool blocked: !!((launcherOpen && !floatingLauncher) || (dashboardOpen && !keepDashboard) || state?.session || state?.liveWallpaper || state?.capture || fullscreenHere)
+    readonly property bool blocked: !!((dashboardOpen && !keepDashboard) || state?.session || state?.liveWallpaper || state?.capture || fullscreenHere)
     function dismissPanels() {
         if (state) { state.launcher = false; state.dashboard = false }
         parts?.rootWindow?.shadowDashboard.close()
@@ -89,7 +88,7 @@ PanelWindow {
     onAutoHideChanged: if (autoHide && visible) pinned = false
     property bool hovering: false
     readonly property bool held: !autoHide || pinned
-    readonly property bool shown: !blocked && (held || hovering || (launcherOpen && floatingLauncher) || (dashboardOpen && keepDashboard))
+    readonly property bool shown: !blocked && (held || hovering || launcherOpen || (dashboardOpen && keepDashboard))
     onBlockedChanged: if (blocked) hovering = false
     onEdgeChanged: { hovering = false; if (needsSpace) fit.restart() }
     readonly property int available: vert ? screen.height : screen.width
@@ -263,8 +262,12 @@ PanelWindow {
             blocking: false
         }
         anchors.centerIn: parent
-        width: dock.vert ? (dock.joined ? dock.depth : 60) : row.implicitWidth + 20 + 2*dock.sweep
-        height: dock.vert ? row.implicitHeight + 20 + 2*dock.sweep : (dock.joined ? dock.depth : 60)
+        readonly property var launcher: dock.parts?.panels?.launcher
+        property real shoulderSpan: launcher?.curved && dock.launcherOpen
+            ? Math.min(dock.limit, (dock.vert ? launcher.height : launcher.width) + 2 * launcher.flare + 44) : 0
+        Behavior on shoulderSpan { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        width: dock.vert ? (dock.joined ? dock.depth : 60) : Math.max(row.implicitWidth + 20, shoulderSpan) + 2*dock.sweep
+        height: dock.vert ? Math.max(row.implicitHeight + 20, shoulderSpan) + 2*dock.sweep : (dock.joined ? dock.depth : 60)
         radius: dock.joined ? 0 : 20
         color: dock.joined ? "transparent" : dock.panelColor
         border.width: dock.joined || dock.dc.background === false ? 0 : 1

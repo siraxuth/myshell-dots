@@ -311,8 +311,8 @@ Item {
             SectionTitle { text: "Launcher and Dashboard" }
             SegRow {
                 label: "Launcher"
-                desc: "Joined docks stay visible. Classic follows the curved edge."
-                options: [{label:"Floating",value:"floating"},{label:"Classic",value:"classic"}]
+                desc: "Rise from the curved dock or leave a gap above it."
+                options: [{label:"Floating",value:"floating"},{label:"Curved",value:"classic"}]
                 current: page.dv("launcherMode","floating")
                 onChosen: v => page.change("launcherMode",v)
             }
