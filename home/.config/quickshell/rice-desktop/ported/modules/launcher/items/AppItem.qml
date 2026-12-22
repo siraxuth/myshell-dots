@@ -10,7 +10,7 @@ import qs.ported.modules.launcher.services
 Item {
     id: root
 
-    required property DesktopEntry modelData
+    required property var modelData
     required property ScreenState screenState
 
     implicitHeight: Tokens.sizes.launcher.itemHeight
@@ -32,14 +32,24 @@ Item {
         anchors.rightMargin: Tokens.padding.medium
         anchors.margins: Tokens.padding.small
 
-        IconImage {
+        Item {
             id: icon
-
-            asynchronous: true
-            source: Quickshell.iconPath(root.modelData?.icon, "image-missing")
-            implicitSize: parent.height * 0.8
-
+            width: parent.height * 0.8
+            height: width
             anchors.verticalCenter: parent.verticalCenter
+            IconImage {
+                visible: !root.modelData?.localPath
+                anchors.fill: parent
+                asynchronous: true
+                source: visible ? Quickshell.iconPath(root.modelData?.icon, "image-missing") : ""
+            }
+            MaterialIcon {
+                visible: !!root.modelData?.localPath
+                anchors.centerIn: parent
+                text: root.modelData?.icon === "folder" ? "folder" : "description"
+                color: Colours.palette.m3primary
+                fontStyle: Tokens.font.icon.builders.large.scale(1.3).build()
+            }
         }
 
         Item {
@@ -54,11 +64,15 @@ Item {
                 id: name
 
                 text: root.modelData?.name ?? ""
+                textFormat: Text.PlainText
+                width: parent.width - Tokens.spacing.large
+                elide: Text.ElideMiddle
                 font: Tokens.font.body.medium
             }
 
             StyledText {
                 id: comment
+                textFormat: Text.PlainText
 
                 text: (root.modelData?.comment || root.modelData?.genericName || root.modelData?.name) ?? ""
                 font: Tokens.font.body.small

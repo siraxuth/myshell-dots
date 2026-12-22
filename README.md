@@ -49,6 +49,12 @@ cd myshell-dots
 
 The installer builds the native modules and Rust helper before deploying. It backs up replaced files under `~/.local/state/vela/backups/`, keeps existing preferences under `~/.config/rice/`, and installs the shell, settings and tools under `~/.config/quickshell/` and `~/.local/`. Use a standard home path without spaces. Build with `JOBS=1 ./install.sh` on low-memory machines.
 
+### Launcher and desktop effects
+
+Open the launcher above a joined Dock or beside a vertical Dock. Type at least two characters to search apps and local names together. Try `file:report` or `folder:Documents` to narrow the results. Enter or click opens the selection with the default app. Search uses `fd` under your home directory, skips hidden and ignored paths, node_modules and target directories, and returns up to 24 local matches.
+
+**Settings → Dock → Launcher blur** applies per display. **Dashboard → Look → Blur** caps opacity at 82% while active. Lite and gaming overrides can disable effects. The desktop Visualizer uses libcava with the default audio output monitor through PulseAudio or PipeWire-Pulse.
+
 ### Vela Picker
 
 ![Vela Emoji and Clipboard interactive preview](docs/pickers.png)

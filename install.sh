@@ -41,6 +41,7 @@ install -Dm755 "$build/rust/release/shadow-capture" "$stage/.local/bin/shadow-ca
 CARGO_TARGET_DIR="$build/rust" cargo build --release --locked -j "${JOBS:-2}" --manifest-path native/picker/Cargo.toml
 install -Dm755 "$build/rust/release/vela-picker" "$stage/.local/bin/vela-picker"
 mkdir -p "$stage/.local/lib/shadow-shell"
+cc -O2 native/visualizer.c -o "$stage/.local/bin/vela-viz" -lcava -lpulse-simple -lm
 cc -shared -fPIC -O2 native/notification-layer.c -ldl -o "$stage/.local/lib/shadow-shell/notification-layer.so"
 envdir="$HOME/.local/share/shadow-shell/theme-env"
 if [[ ! -x "$envdir/bin/python" ]]; then python3 -m venv "$envdir"; fi

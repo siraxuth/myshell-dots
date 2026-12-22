@@ -29,3 +29,4 @@ PY
 cargo test --locked --manifest-path home/.config/quickshell/rice-desktop/ported/backend/shadow-capture/Cargo.toml --release
 cargo test --release --locked --manifest-path native/picker/Cargo.toml
 python3 tests/dock-fit.py
+python3 tests/launcher-viz.py

@@ -15,8 +15,13 @@ Item {
     readonly property bool shouldBeActive: screenState.launcher && Config.launcher.enabled
 
     readonly property var dock: ShellState.componentsFor(screenState.modelData)?.dockPanel
-    readonly property bool floating: !!(dock?.visible && dock.floatingLauncher)
-    readonly property real clearance: floating ? (dock.edge === "bottom" ? dock.depth + (dock.joined ? 0 : 12) : 12) : 0
+    readonly property bool floating: !!(dock && (dock.visible ? dock.floatingLauncher : dock.launcherBlur))
+    readonly property bool blur: floating && dock.launcherBlur
+    readonly property bool curved: floating && dock.joined && dock.dc.launcherMode === "classic"
+    readonly property string launchEdge: floating && dock.visible ? dock.edge : "bottom"
+    readonly property bool sideDock: launchEdge === "left" || launchEdge === "right"
+    readonly property real clearance: floating ? (dock.visible ? dock.depth + (curved ? 6 : 14) : 14) : 0
+    readonly property real launchGap: floating ? clearance - 24 * offsetScale : 0
     readonly property real maxHeight: {
         let max = parent.height + Tokens.padding.extraLarge - clearance - (floating ? 36 : 0);
         if (screenState.dashboard)
@@ -35,7 +40,7 @@ Item {
     }
 
     visible: offsetScale < 1
-    anchors.bottomMargin: floating ? clearance - 10 * offsetScale : slideOffset
+    anchors.bottomMargin: floating ? launchGap : slideOffset
     implicitHeight: content.implicitHeight
     implicitWidth: content.implicitWidth || 630 // Hard coded fallback for first open
     opacity: 1 - offsetScale
@@ -49,8 +54,8 @@ Item {
     Rectangle {
         visible: root.floating
         anchors.fill: parent
-        radius: 24
-        color: Colours.palette.m3surface
+        radius: root.curved ? 30 : 24
+        color: Qt.alpha(root.curved ? root.dock.baseTone : Colours.palette.m3surface, root.blur ? 0.79 : 1)
         border.width: 1
         border.color: Qt.alpha(Colours.palette.m3onSurface, 0.14)
     }

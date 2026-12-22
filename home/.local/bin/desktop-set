@@ -26,7 +26,7 @@ THEMES = ["shadow", "google", "outline"]
 DEFAULTS = {
     "widgets": {w: {"enabled": False} for w in WIDGETS},
     "clock": {"enabled": False, "onlyLocked": False, "placement": "draggable", "style": "digital", "font": "default"},
-    "dock": {"matchEdge": True, "launcherMode": "floating", "keepDashboard": True, "appScope": "workspace", "showPins": True, "pinnedApps": [],
+    "dock": {"matchEdge": True, "launcherMode": "floating", "launcherBlur": False, "keepDashboard": True, "appScope": "workspace", "showPins": True, "pinnedApps": [],
              "layout": "floating", "hideTaskbar": False, "workspaces": True, "tray": True, "wifi": True, "bluetooth": True, "battery": True, "volume": True, "language": True, "clock": True, "date": True, "swapSides": False, "curve": 30, "enabled": False, "position": "bottom", "background": True, "hover": True, "pinnedStartup": False,
              "media": True, "nowText": True, "pinButton": True, "appsButton": True, "tint": False,
              "opacity": 0.78, "blur": True,

@@ -8,7 +8,11 @@ import qs.ported.utils
 Searcher {
     id: root
 
-    function launch(entry: DesktopEntry): void {
+    function launch(entry: var): void {
+        if (entry.localPath) {
+            Quickshell.execDetached(["xdg-open", entry.localPath]);
+            return;
+        }
         appDb.incrementFrequency(entry.id);
 
         if (entry.runInTerminal)

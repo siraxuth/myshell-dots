@@ -152,7 +152,7 @@ Item {
         return Qt.rgba(x[0] * (1 - k) + y[0] * k, x[1] * (1 - k) + y[1] * k, x[2] * (1 - k) + y[2] * k, al === undefined ? 1 : al)
     }
     readonly property string acc: cfg.accent ? cfg.accent : "#9ec9bd"
-    readonly property real op: cfg.opacity !== undefined ? cfg.opacity : 0.9
+    readonly property real op: cfg.blur ? Math.min(0.82, cfg.opacity ?? 0.9) : (cfg.opacity ?? 0.9)
     // dark or light text on top of the wallpaper color
     function lum(c) { const x = hx(c); return 0.299 * x[0] + 0.587 * x[1] + 0.114 * x[2] }
     readonly property string accFg: lum(acc) > 0.55 ? "#0d0d0d" : "#F6F5F4"

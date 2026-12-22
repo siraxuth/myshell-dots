@@ -255,8 +255,15 @@ Item {
             }
         }
 
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: sideDock ? undefined : parent.horizontalCenter
+        anchors.verticalCenter: sideDock ? parent.verticalCenter : undefined
+        anchors.left: launchEdge === "left" ? parent.left : undefined
+        anchors.right: launchEdge === "right" ? parent.right : undefined
+        anchors.top: launchEdge === "top" ? parent.top : undefined
+        anchors.bottom: launchEdge === "bottom" ? parent.bottom : undefined
+        anchors.leftMargin: launchGap
+        anchors.rightMargin: launchGap
+        anchors.topMargin: launchGap
     }
 
     Dashboard.Wrapper {

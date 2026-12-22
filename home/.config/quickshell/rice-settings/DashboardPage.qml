@@ -142,7 +142,7 @@ Item {
             value: page.v("opacity", 0.9)
             onCommitted: function(x) { page.setv("opacity", x.toFixed(2)) }
         }
-        ToggleRow { label: "Blur"; desc: "Blur the desktop behind the dashboard"; checked: page.v("blur", true) === true; onToggled: function(x) { page.setv("blur", x) } }
+        ToggleRow { label: "Blur"; desc: "Blur behind Dashboard and cap opacity at 82% while enabled"; checked: page.v("blur", true) === true; onToggled: function(x) { page.setv("blur", x) } }
         SegRow {
             label: "Position"
             desc: "Which screen edge it opens from. Left and right: a tall panel with the tabs in a column"

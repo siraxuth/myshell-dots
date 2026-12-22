@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Shadow.Config
 import qs.ported.components
 import qs.ported.components.containers
@@ -39,6 +40,40 @@ StyledListView {
         return "apps";
     }
 
+    property var files: []
+    readonly property string fileQuery: screenState.launcher && displayState === "apps" ? displayText.trim() : ""
+    onFileQueryChanged: {
+        debounce.stop()
+        if (finder.running) finder.running = false
+        files = []
+        if (fileQuery.length >= 2 && !fileQuery.startsWith(GlobalConfig.launcher.specialPrefix))
+            debounce.restart()
+    }
+    Timer {
+        id: debounce
+        interval: 180
+        onTriggered: {
+            if (finder.running) {
+                finder.running = false
+                restart()
+                return
+            }
+            finder.request = root.fileQuery
+            finder.running = true
+        }
+    }
+    Process {
+        id: finder
+        property string request
+        command: [Quickshell.env("HOME") + "/.local/bin/vela-find", request]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (finder.request !== root.fileQuery || !text.trim()) return
+                try { root.files = JSON.parse(text) } catch (e) { root.files = [] }
+            }
+        }
+    }
+
     function resultsForText(text: string): var {
         switch (stateForText(text)) {
         case "actions":
@@ -50,13 +85,18 @@ StyledListView {
         case "variant":
             return M3Variants.query(text);
         default:
-            return Apps.search(text);
+            if (/^(file|folder):/.test(text.trim())) return root.files;
+            const apps = Apps.search(text);
+            if (!root.files.length) return apps;
+            return apps.slice(0, 3).concat(root.files, apps.slice(3));
         }
     }
 
     model: ScriptModel {
         values: root.resultsForText(root.displayText)
-        onValuesChanged: root.currentIndex = 0
+        onValuesChanged: {
+            if (!root.files.length || root.currentIndex < 0) root.currentIndex = 0
+        }
     }
 
     spacing: Tokens.spacing.small

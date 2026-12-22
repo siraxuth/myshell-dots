@@ -70,7 +70,8 @@ PanelWindow {
     readonly property int sweep: joined ? Number(dc.curve ?? 30) : 0
     readonly property color baseTone: parts?.rootWindow?.surfaceColour ?? "#13151a"
     readonly property color panelColor: dc.background === false ? "transparent" : Qt.rgba(baseTone.r,baseTone.g,baseTone.b,(Look.flat || (joined && dc.matchEdge !== false)) ? 1 : Number(dc.opacity ?? .85))
-    readonly property bool floatingLauncher: dc.launcherMode !== "classic"
+    readonly property bool floatingLauncher: joined || dc.launcherMode !== "classic"
+    readonly property bool launcherBlur: dc.launcherBlur === true && !Look.flat
     readonly property bool launcherOpen: !!(parts?.panels?.launcher?.shouldBeActive || parts?.panels?.launcher?.visible)
     readonly property bool dashboardOpen: !!(state?.dashboard || parts?.rootWindow?.shadowDashboard?.open)
     readonly property bool keepDashboard: dc.keepDashboard !== false

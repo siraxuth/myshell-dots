@@ -46,3 +46,5 @@ imagemagick
 swaync
 gtk4
 cliphist
+fd
+xdg-utils

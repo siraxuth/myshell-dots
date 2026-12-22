@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Return a bounded list of local launcher matches, never shell commands."""
+import json, os, signal, subprocess, sys
+from pathlib import Path
+home = Path.home()
+query = sys.argv[1].strip()
+kind, sep, term = query.partition(':')
+if not sep or kind not in ('file','folder'):
+    kind, term = 'all', query
+term = term.strip()
+if not term:
+    print('[]')
+    raise SystemExit
+args = ['fd','--color','never','--ignore-case','--fixed-strings','--print0',
+        '--max-results','48','--threads','2','--exclude','node_modules','--exclude','target']
+for t in {'file':'f','folder':'d','all':'fd'}[kind]:
+    args.extend(['--type',t])
+args.extend(['--',term,str(home)])
+results=[]
+with subprocess.Popen(args, stdout=subprocess.PIPE) as child:
+    def cancel(*_):
+        child.terminate()
+        raise SystemExit
+    signal.signal(signal.SIGTERM, cancel)
+    try:
+        data = child.communicate(timeout=5)[0]
+    except subprocess.TimeoutExpired:
+        child.kill()
+        data = child.communicate()[0].rpartition(b'\0')[0]
+for raw in data.split(b'\0'):
+    if not raw: continue
+    path=Path(os.fsdecode(raw))
+    if not path.is_relative_to(home): continue
+    folder=path.is_dir()
+    results.append(dict(id=path.as_uri(), localPath=str(path), name=path.name,
+                        icon='folder' if folder else 'text-x-generic',
+                        comment=('Folder' if folder else 'File')+'  ·  ~/'+str(path.parent.relative_to(home))))
+results.sort(key=lambda x:(not x['name'].casefold().startswith(term.casefold()),len(x['localPath'])))
+print(json.dumps(results[:24]))

@@ -311,10 +311,16 @@ Item {
             SectionTitle { text: "Launcher and Dashboard" }
             SegRow {
                 label: "Launcher"
-                desc: "Float above the dock or use the original edge layout."
+                desc: "Joined docks stay visible. Classic follows the curved edge."
                 options: [{label:"Floating",value:"floating"},{label:"Classic",value:"classic"}]
                 current: page.dv("launcherMode","floating")
                 onChosen: v => page.change("launcherMode",v)
+            }
+            ToggleRow {
+                label: "Launcher blur"
+                desc: "Blur behind the floating launcher on this display"
+                checked: page.dv("launcherBlur",false)
+                onToggled: v => page.change("launcherBlur",v)
             }
             ToggleRow {
                 label: "Keep dock with Dashboard"

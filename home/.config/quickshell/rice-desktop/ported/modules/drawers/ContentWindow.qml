@@ -96,7 +96,16 @@ StyledWindow {
         CAnim {}
     }
 
-    BackgroundEffect.blurRegion: shadowDashboard.cfg.blur && shadowDashboard.t > 0.01 ? dashboardBlur : null
+    BackgroundEffect.blurRegion: panels.launcher.blur && panels.launcher.visible ? launcherBlur :
+                                 shadowDashboard.cfg.blur && shadowDashboard.t > 0.01 ? dashboardBlur : null
+    Region {
+        id: launcherBlur
+        readonly property rect bounds: panels.launcherRect
+        x: Math.round(bounds.x)
+        y: Math.round(bounds.y)
+        width: Math.round(bounds.width)
+        height: Math.round(bounds.height)
+    }
     Region {
         id: dashboardBlur
         readonly property rect bounds: shadowDashboard.joinedRect
