@@ -118,4 +118,31 @@ for key, step in pairs({ LEFT = -1, RIGHT = 1, UP = -1, DOWN = 1 }) do
     end
 end
 bind("CTRL + SUPER + SHIFT + SPACE", 0, true)
+
+-- The built-in workspace gesture follows compositor IDs, not the Dock order.
+-- Commit once on release, even if the gesture spans several screen widths.
+local swipe
+local gesture = {
+    start = function()
+        local m = hl.get_active_monitor()
+        swipe = m and m.active_workspace and not m.active_special_workspace
+            and { monitor = m.id, workspace = m.active_workspace.id, dx = 0 } or nil
+    end,
+    update = function(event)
+        if swipe and event.delta then swipe.dx = swipe.dx + event.delta.x end
+    end,
+    finish = function(event)
+        local drag = swipe
+        swipe = nil
+        if not drag or event.cancelled or math.abs(drag.dx) < 36 then return end
+        local m = hl.get_active_monitor()
+        if not m or m.id ~= drag.monitor or not m.active_workspace
+            or m.active_workspace.id ~= drag.workspace then return end
+        local invert = hl.get_config("gestures.workspace_swipe_invert")
+        local step = drag.dx < 0 and 1 or -1
+        navigate(invert == false and -step or step, false)
+    end,
+}
+hl.gesture({ fingers = 3, direction = "horizontal", action = "unset" })
+hl.gesture({ fingers = 3, direction = "horizontal", action = gesture })
 return navigate

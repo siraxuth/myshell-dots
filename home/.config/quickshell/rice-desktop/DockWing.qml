@@ -54,6 +54,21 @@ Item {
         dock.dismissPanels()
         Services.Hypr.focusWorkspace(id)
     }
+    // A touchpad scroll emits a stream of wheel events, including inertia.
+    // Keep the latch outside the delegate so changing slots cannot reset it.
+    property bool scrollTaken: false
+    Timer { id: scrollIdle; interval: 220; onTriggered: wing.scrollTaken = false }
+    function scrollLocal(event) {
+        const delta = event.pixelDelta.y || event.angleDelta.y
+        if (event.phase === Qt.ScrollBegin) scrollTaken = false
+        if (!delta || event.phase === Qt.ScrollMomentum) return
+        if (event.pixelDelta.y || event.phase !== Qt.NoScrollPhase || Math.abs(delta) < 120) {
+            scrollIdle.restart()
+            if (scrollTaken) return
+            scrollTaken = true
+        }
+        stepLocal(delta)
+    }
     function stepLocal(delta) {
         const index = localSpaces.indexOf(current)
         if (index >= 0 && delta) focusLocal(localSpaces[index + (delta > 0 ? -1 : 1)])
@@ -100,7 +115,7 @@ Item {
                     id: wsMouse
                     anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: wing.focusLocal(space.modelData)
-                    onWheel: e => wing.stepLocal(e.angleDelta.y)
+                    onWheel: e => wing.scrollLocal(e)
                 }
             }
         }

@@ -116,6 +116,7 @@ Add `~/.local/bin` to your PATH for short commands. Configure languages such as 
 
 For example, start with **1 Browser · 2 Code · 3 Music · 4 Chat**. With a terminal beside your editor in Code, point at the terminal and press **Super + Ctrl + Shift + Space**. The Dock now shows **1 Browser · 2 Code · 3 Terminal · 4 Music · 5 Chat**. Music and Chat keep their relative order. The other display keeps its own numbering.
 
+- Swipe horizontally with three fingers to move one Dock slot on release. Even a long swipe advances only once.
 - Click a Dock number to focus that slot. Scroll over the numbers to step through the same display.
 - Shift + arrows move the focused window. The Space shortcut does nothing over empty desktop space. Hyprland normally removes an empty workspace after you leave it, so moving its last window can keep the total count unchanged. Special workspaces are excluded.
 - The numbers are local positions. Hyprland uses global IDs internally. Vela keeps the order across configuration reloads during the current login session. Inspect it with `cat "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/vela-order"` after the first insertion.
