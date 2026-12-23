@@ -16,8 +16,22 @@ Scope {
     readonly property string position: bar.position
     readonly property var dock: ShellState.componentsFor(screen)?.dockPanel
     function reserve(edge, base) {
-        return dock?.needsSpace && (dock.joined || !dock.held) && dock.edge === edge ? Math.max(base, dock.depth + 5) : base;
+        if (!dock?.needsSpace || (!dock.joined && dock.held) || dock.edge !== edge)
+            return base;
+        return Math.max(base, dock.depth + 5) + (recommit.running ? 1 : 0);
     }
+
+    // Recommit the layer only when the compositor lost its reservation on wake.
+    readonly property int actual: dock?.monitor?.lastIpcObject?.reserved?.[["left","top","right","bottom"].indexOf(dock?.edge)] ?? -1
+    readonly property bool missing: !!dock?.needsSpace && (dock.joined || !dock.held)
+        && actual >= 0 && actual < dock.depth + 5
+    onMissingChanged: if (missing) verify.restart()
+    Timer {
+        id: verify
+        interval: 350
+        onTriggered: if (root.missing) recommit.start()
+    }
+    Timer { id: recommit; interval: 60 }
 
     ExclusionZone {
         anchors.left: true

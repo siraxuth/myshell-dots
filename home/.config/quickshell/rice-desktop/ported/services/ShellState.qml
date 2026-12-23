@@ -62,7 +62,8 @@ Singleton {
     component Components: QtObject {
         required property ShellScreen modelData
 
-        property var dockPanel
+        // A removed output can destroy its Dock after the replacement has mounted.
+        readonly property var dockPanel: ShellState.shellRoot?.dockPanelFor(modelData?.name) ?? null
         property var background
         property var rootWindow
         property var interactionWrapper

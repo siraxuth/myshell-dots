@@ -110,7 +110,13 @@ ShellRoot {
     WifiMenu { }
     BluetoothMenu { }
 
+    function dockPanelFor(name) {
+        for (const panel of docks.instances)
+            if (panel.modelData?.name === name) return panel
+        return null
+    }
     Variants {
+        id: docks
         model: Quickshell.screens
         Dock {
             required property ShellScreen modelData

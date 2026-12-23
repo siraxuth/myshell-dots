@@ -25,12 +25,6 @@ PanelWindow {
     readonly property bool vert: edge === "left" || edge === "right"
     readonly property var state: Services.ShellState.forScreen(screen)
     readonly property var parts: Services.ShellState.componentsFor(screen)
-    Binding {
-        target: dock.parts
-        property: "dockPanel"
-        value: dock
-        when: !!dock.parts
-    }
     readonly property var workspace: monitor?.activeWorkspace
     readonly property bool fullscreenHere: !!(workspace?.lastIpcObject?.hasfullscreen ||
         workspace?.toplevels.values.some(t => Number(t.lastIpcObject?.fullscreen) >= 2) ||
@@ -40,9 +34,26 @@ PanelWindow {
         target: Hyprland
         enabled: dock.dc.enabled === true
         function onRawEvent(event: HyprlandEvent): void {
+            if (["monitoradded", "monitoraddedv2", "monitorremoved", "monitorremovedv2",
+                 "moveworkspace", "moveworkspacev2", "configreloaded"].includes(event.name))
+                dock.outputChanged()
             if (["fullscreen","workspace","workspacev2","movewindow","movewindowv2","activespecial","closewindow","changefloatingmode","openwindow"].includes(event.name))
                 settle.restart()
         }
+    }
+    // Wayland output geometry and Hyprland workspace migration settle separately.
+    readonly property string geometryKey: [screen?.name, screen?.x, screen?.y,
+        screen?.width, screen?.height, Quickshell.screens.length].join("/")
+    onGeometryKeyChanged: outputChanged()
+    function outputChanged() {
+        if (!dc.enabled) return
+        settle.restart()
+        afterMigration.restart()
+    }
+    Timer {
+        id: afterMigration
+        interval: 950
+        onTriggered: settle.restart()
     }
     Timer {
         id: settle
@@ -67,7 +78,7 @@ PanelWindow {
     }
     onNeedsSpaceChanged: if (needsSpace) fit.restart()
     onDepthChanged: if (needsSpace) fit.restart()
-    Component.onCompleted: if (needsSpace) fit.restart()
+    Component.onCompleted: outputChanged()
     readonly property bool standalone: dc.hideTaskbar === true
     readonly property bool joined: dc.layout === "joined" && !besideTaskbar
     readonly property int depth: joined ? 68 : 76

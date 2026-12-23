@@ -14,3 +14,10 @@ for edge in ('left', 'right', 'top', 'bottom'):
 monitor.update(transform=1, reserved=[64,12,12,12])
 assert bounds(monitor, 'bottom', 68) == (-1212, 1096, -576, 2283)
 assert fit(dict(at=[-900,2100],size=[200,300]),bounds(monitor,'bottom',68),'bottom') == [('move',-900,1983)]
+
+# A window on the former upper screen can miss the remaining output entirely.
+rect = (16, 1096, 1904, 2083)
+lost = dict(at=[100, 40], size=[2200, 1200])
+assert fit(lost, rect, 'bottom') == []
+assert fit(lost, rect, 'bottom', single=True) == [('resize', 1888, 987), ('move', 16, 1096)]
+assert fit(dict(at=[16, 1096], size=[1888, 987]), rect, 'bottom', single=True) == []
