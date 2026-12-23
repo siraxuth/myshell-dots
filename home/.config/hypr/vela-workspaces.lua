@@ -29,13 +29,38 @@ hl.on("workspace.removed", function()
     end
 end)
 
+-- A floating window can cover the focused tile. Prefer the topmost hit.
+local function underPointer(current)
+    local p = hl.get_cursor_pos()
+    if not p then return end
+    local best, bestLayer, bestHistory
+    for _, w in ipairs(hl.get_workspace_windows(current)) do
+        local a, size = w.at, w.size
+        if w.mapped and w.visible and not w.hidden and not w.pinned and w.accepts_input
+            and p.x >= a.x and p.x < a.x + size.x and p.y >= a.y and p.y < a.y + size.y then
+            local layer = w.floating and 1 or 0
+            if (w.fullscreen or 0) >= 2 then layer = 2 end
+            local history = w.focus_history_id >= 0 and w.focus_history_id or math.huge
+            if not best or layer > bestLayer or (layer == bestLayer and history < bestHistory) then
+                best, bestLayer, bestHistory = w, layer, history
+            end
+        end
+    end
+    return best
+end
+
 -- Use the compositor's real IDs, but never traverse another output's workspaces.
 local function navigate(step, move)
-    local monitor = hl.get_active_monitor()
+    local insert = step == 0 and move
+    local monitor = insert and hl.get_monitor_at_cursor() or hl.get_active_monitor()
     local current = monitor and monitor.active_workspace
     if not current or monitor.active_special_workspace then return end
-    if move then
-        local window = hl.get_active_window()
+    local window
+    if insert then
+        window = underPointer(current)
+        if not window then return end
+    elseif move then
+        window = hl.get_active_window()
         if not window or not window.workspace or window.workspace.id ~= current.id then return end
     end
 
@@ -72,7 +97,7 @@ local function navigate(step, move)
     end
     if not target then return end
     if move then
-        hl.dispatch(hl.dsp.window.move({ workspace = target }))
+        hl.dispatch(hl.dsp.window.move({ workspace = target, window = "address:" .. window.address }))
     else
         hl.dispatch(hl.dsp.focus({ workspace = target }))
     end
@@ -92,5 +117,5 @@ for key, step in pairs({ LEFT = -1, RIGHT = 1, UP = -1, DOWN = 1 }) do
         bind("CTRL + SUPER + " .. key, step, false)
     end
 end
-bind("CTRL + SUPER + SHIFT + SPACE", 0, false)
+bind("CTRL + SUPER + SHIFT + SPACE", 0, true)
 return navigate

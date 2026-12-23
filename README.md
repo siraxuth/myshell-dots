@@ -110,14 +110,14 @@ Add `~/.local/bin` to your PATH for short commands. Configure languages such as 
 | Keys | Action on the focused display |
 | --- | --- |
 | Super + Ctrl + Left / Right | Focus the previous / next workspace. Stop at the edge. |
-| Super + Ctrl + Shift + Space | Insert a blank workspace immediately after the current one and focus it. |
+| Super + Ctrl + Shift + Space | Move the window under the pointer to a new workspace immediately after this one and follow it. |
 | Super + Ctrl + Shift + Left / Up | Take the active window to the preceding workspace. At the first slot, create one before it. |
 | Super + Ctrl + Shift + Right / Down | Take the active window to the next workspace. At the last slot, create one after it. |
 
-For example, start with **1 Browser · 2 Code · 3 Music · 4 Chat**. From Code, press **Super + Ctrl + Shift + Space**. The Dock now shows **1 Browser · 2 Code · 3 Empty · 4 Music · 5 Chat**. Open an app in slot 3. Music and Chat keep their relative order. The other display keeps its own numbering.
+For example, start with **1 Browser · 2 Code · 3 Music · 4 Chat**. With a terminal beside your editor in Code, point at the terminal and press **Super + Ctrl + Shift + Space**. The Dock now shows **1 Browser · 2 Code · 3 Terminal · 4 Music · 5 Chat**. Music and Chat keep their relative order. The other display keeps its own numbering.
 
 - Click a Dock number to focus that slot. Scroll over the numbers to step through the same display.
-- Moving requires a focused window. Hyprland normally removes an empty workspace after you leave it, so moving its last window can keep the total count unchanged. Special workspaces are excluded.
+- Shift + arrows move the focused window. The Space shortcut does nothing over empty desktop space. Hyprland normally removes an empty workspace after you leave it, so moving its last window can keep the total count unchanged. Special workspaces are excluded.
 - The numbers are local positions. Hyprland uses global IDs internally. Vela keeps the order across configuration reloads during the current login session. Inspect it with `cat "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/vela-order"` after the first insertion.
 - Click a pinned icon to cycle through windows here or launch the app here. Hover to choose a specific window elsewhere on this display. Middle-click requests another launch. Single-instance apps may raise their existing window. Right-click an app with a desktop entry to pin or unpin it.
 

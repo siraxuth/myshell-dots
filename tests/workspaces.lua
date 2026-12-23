@@ -7,17 +7,26 @@ local spaces = {
 }
 top.active_workspace, bottom.active_workspace = spaces[2], spaces[3]
 local active, keys, result = bottom, {}
-local removed
+local removed, destination
+local pointer = {x=20, y=20}
+local function client(address, floating)
+    return {address=address, at={x=10,y=10}, size={x=100,y=100}, focus_history_id=1,
+        floating=floating, mapped=true, visible=true, accepts_input=true}
+end
+local tile, popup = client("0x1", false), client("0x2", true)
 hl = {
     on = function(_, callback) removed = callback end,
+    get_cursor_pos = function() return pointer end,
+    get_monitor_at_cursor = function() return active end,
+    get_workspace_windows = function() return {tile, popup} end,
     get_active_monitor = function() return active end,
-    get_active_window = function() return {workspace = active.active_workspace} end,
+    get_active_window = function() return {workspace = active.active_workspace, address="0x1"} end,
     get_workspaces = function() return spaces end,
     unbind = function() end,
     bind = function(key, callback) keys[key] = callback end,
     dsp = {
         focus = function(o) return "focus" .. o.workspace end,
-        window = {move = function(o) return "move" .. o.workspace end},
+        window = {move = function(o) destination = o.window; return "move" .. o.workspace end},
     },
     dispatch = function(action) result = action end,
 }
@@ -38,13 +47,19 @@ spaces[6] = {id = 8, monitor = bottom}
 check("LEFT", "focus8")
 removed(table.remove(spaces))
 check("RIGHT", "focus7")
-check("SHIFT + SPACE", "focus8")
+pointer.x = 300
+check("SHIFT + SPACE", nil)
+pointer.x = 20
+check("SHIFT + SPACE", "move8")
+assert(destination == "address:0x2")
+popup.hidden = true
 spaces[6] = {id = 8, monitor = bottom}
 bottom.active_workspace = spaces[6]
 loadBindings()
 check("LEFT", "focus2")
 check("SHIFT + RIGHT", "move7")
-check("SHIFT + SPACE", "focus9")
+check("SHIFT + SPACE", "move9")
+assert(destination == "address:0x1")
 spaces[7] = {id = 9, monitor = bottom}
 bottom.active_workspace = spaces[7]
 check("LEFT", "focus8")
@@ -59,7 +74,7 @@ check("RIGHT", "focus8")
 removed(table.remove(spaces))
 check("SHIFT + UP", "move1")
 check("LEFT", "focus1")
-check("SHIFT + SPACE", "focus8")
+check("SHIFT + SPACE", "move8")
 top.active_special_workspace = spaces[5]
 check("SHIFT + UP", nil)
 os.remove(temp)
