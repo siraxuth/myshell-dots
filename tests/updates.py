@@ -7,6 +7,8 @@ import tempfile
 from unittest.mock import patch
 
 tool = Path("home/.local/bin/vela-update").resolve()
+# deploy.py substitutes this placeholder in installed executables.
+assert b"@VELA_HOME@" not in tool.read_bytes()
 with tempfile.TemporaryDirectory() as tmp:
     home = Path(tmp)/"user"
     repo = Path(tmp)/"source"

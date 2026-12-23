@@ -103,7 +103,7 @@ def blob(rev, name):
         raise ValueError("Unsupported file " + name)
     data = git("show", rev + ":home/" + name)
     if name.endswith(".qml") or Path(name).parent.name == "bin":
-        data = data.replace(b"@VELA_HOME@", os.fsencode(HOME))
+        data = data.replace(b"@VELA_" + b"HOME@", os.fsencode(HOME))
     return data, int(mode[-3:], 8)
 
 
