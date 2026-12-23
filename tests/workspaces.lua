@@ -7,7 +7,7 @@ local spaces = {
 }
 top.active_workspace, bottom.active_workspace = spaces[2], spaces[3]
 local active, keys, result = bottom, {}
-local removed, destination, gesture
+local removed, destination, gesture, preview, settled
 local pointer = {x=20, y=20}
 local function client(address, floating)
     return {address=address, at={x=10,y=10}, size={x=100,y=100}, focus_history_id=1,
@@ -16,8 +16,15 @@ end
 local tile, popup = client("0x1", false), client("0x2", true)
 hl = {
     gesture = function(spec) gesture = spec.action end,
-    get_config = function() return true end,
-    on = function(_, callback) removed = callback end,
+    get_config = function(key)
+        if key == "gestures.workspace_swipe_distance" then return 300 end
+        return true
+    end,
+    plugin = {vela_swipe = {
+        preview = function(from, to, progress) preview = {from, to, progress} end,
+        finish = function(id) settled = id end,
+    }},
+    on = function(name, callback) if name == "workspace.removed" then removed = callback end end,
     get_cursor_pos = function() return pointer end,
     get_monitor_at_cursor = function() return active end,
     get_workspace_windows = function() return {tile, popup} end,
@@ -69,7 +76,21 @@ local function swipe(dx, cancelled, expected)
     gesture.finish({})
     assert(result == nil)
 end
+gesture.start({})
+gesture.update({delta={x=-90}})
+assert(preview[1] == 8 and preview[2] == 7 and preview[3] == 0.3)
+gesture.finish({cancelled=true})
+assert(settled == 0)
 swipe(-100, false, "focus7")
+assert(settled == 7 and preview[3] == 1)
+bottom.active_workspace = spaces[1]
+swipe(-100, true, nil)
+swipe(-100, false, "focus9")
+assert(settled == 9 and preview[2] == 0)
+spaces[7] = {id=9, monitor=bottom}
+check("RIGHT", "focus9")
+removed(table.remove(spaces))
+bottom.active_workspace = spaces[6]
 swipe(100, false, "focus2")
 swipe(1, false, nil)
 swipe(-100, true, nil)

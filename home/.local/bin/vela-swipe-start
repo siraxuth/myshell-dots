@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Cache per Hyprland ABI and source revision. Never load a stale module.
+set -euo pipefail
+src="$HOME/.local/share/vela/swipe.cpp"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/vela/swipe"
+mkdir -p "$cache"
+exec 9>"$cache/build.lock"
+flock -n 9 || exit 0
+hyprctl plugin list | grep -q 'Plugin vela-swipe by Vela:' && exit 0
+rev=$(hyprctl -j version | jq -er .commit)
+[[ $rev =~ ^[a-f0-9]{40}$ ]] || exit 1
+id=$(sha256sum "$src" | cut -d' ' -f1)
+module="$cache/$rev-$id.so"
+if [[ ! -s $module ]]; then
+    pkg-config --exists hyprland lua
+    tmp=$(mktemp "$cache/swipe.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    nice -n 12 g++ -std=c++26 -shared -fPIC -O1 -fno-gnu-unique $(pkg-config --cflags hyprland lua) "$src" -o "$tmp" $(pkg-config --libs lua)
+    mv "$tmp" "$module"
+fi
+hyprctl plugin load "$module"

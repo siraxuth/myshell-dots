@@ -116,11 +116,13 @@ Add `~/.local/bin` to your PATH for short commands. Configure languages such as 
 
 For example, start with **1 Browser · 2 Code · 3 Music · 4 Chat**. With a terminal beside your editor in Code, point at the terminal and press **Super + Ctrl + Shift + Space**. The Dock now shows **1 Browser · 2 Code · 3 Terminal · 4 Music · 5 Chat**. Music and Chat keep their relative order. The other display keeps its own numbering.
 
-- Swipe horizontally with three fingers to move one Dock slot on release. Even a long swipe advances only once.
+- Swipe horizontally with three fingers. The two workspaces track your fingers. Reverse the drag before releasing to cancel. A long swipe moves only one Dock slot. Swiping forward from the last slot creates a new blank workspace on that display.
 - Click a Dock number to focus that slot. Scroll over the numbers to step through the same display.
 - Shift + arrows move the focused window. The Space shortcut does nothing over empty desktop space. Hyprland normally removes an empty workspace after you leave it, so moving its last window can keep the total count unchanged. Special workspaces are excluded.
 - The numbers are local positions. Hyprland uses global IDs internally. Vela keeps the order across configuration reloads during the current login session. Inspect it with `cat "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/vela-order"` after the first insertion.
 - Click a pinned icon to cycle through windows here or launch the app here. Hover to choose a specific window elsewhere on this display. Middle-click requests another launch. Single-instance apps may raise their existing window. Right-click an app with a desktop entry to pin or unpin it.
+
+**Live swipe preview.** The [Vela Swipe helper](home/.local/bin/vela-swipe-start) builds a user-local plugin for the running Hyprland commit at login. It needs matching Hyprland development headers, a C++26 compiler, pkg-config and Lua development files. Tested on Hyprland 0.57.2. Remove any other three-finger horizontal workspace gesture before loading the Vela Lua include. Run `~/.local/bin/vela-swipe-start` to load it in a current session and check `hyprctl plugin list`. If the module is unavailable, the gesture still changes one workspace on release without the live preview.
 
 #### Inside the shell
 

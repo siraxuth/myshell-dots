@@ -50,7 +50,7 @@ local function underPointer(current)
 end
 
 -- Use the compositor's real IDs, but never traverse another output's workspaces.
-local function navigate(step, move)
+local function navigate(step, move, previewOnly, extend)
     local insert = step == 0 and move
     local monitor = insert and hl.get_monitor_at_cursor() or hl.get_active_monitor()
     local current = monitor and monitor.active_workspace
@@ -86,7 +86,7 @@ local function navigate(step, move)
                 end
             end
             -- Focus-only arrows stop at the edge. Moving a window extends it.
-            if not target and (step == 0 or move) then
+            if not target and not previewOnly and (step == 0 or move or (extend and step > 0)) then
                 target = highest + 1
                 table.insert(ids, step < 0 and i or i + 1, target)
                 order = ids
@@ -95,12 +95,13 @@ local function navigate(step, move)
             break
         end
     end
-    if not target then return end
+    if previewOnly or not target then return target end
     if move then
         hl.dispatch(hl.dsp.window.move({ workspace = target, window = "address:" .. window.address }))
     else
         hl.dispatch(hl.dsp.focus({ workspace = target }))
     end
+    return target
 end
 
 local function bind(keys, step, move)
@@ -122,27 +123,66 @@ bind("CTRL + SUPER + SHIFT + SPACE", 0, true)
 -- The built-in workspace gesture follows compositor IDs, not the Dock order.
 -- Commit once on release, even if the gesture spans several screen widths.
 local swipe
+local function renderer()
+    return hl.plugin and hl.plugin.vela_swipe
+end
+
+local function cancelSwipe()
+    if swipe and renderer() then renderer().finish(0) end
+    swipe = nil
+end
+
 local gesture = {
     start = function()
+        cancelSwipe()
         local m = hl.get_active_monitor()
-        swipe = m and m.active_workspace and not m.active_special_workspace
-            and { monitor = m.id, workspace = m.active_workspace.id, dx = 0 } or nil
+        if not m or not m.active_workspace or m.active_special_workspace then return end
+        local distance = hl.get_config("gestures.workspace_swipe_distance")
+        swipe = {
+            monitor = m.id, workspace = m.active_workspace.id, dx = 0,
+            direction = hl.get_config("gestures.workspace_swipe_invert") == false and 1 or -1,
+            distance = math.max(1, distance or 300),
+            left = navigate(-1, false, true), right = navigate(1, false, true),
+        }
     end,
     update = function(event)
-        if swipe and event.delta then swipe.dx = swipe.dx + event.delta.x end
+        if not swipe or not event.delta then return end
+        local dx = event.delta.x * swipe.direction
+        swipe.dx = math.max(-swipe.distance, math.min(swipe.distance, swipe.dx + dx))
+        local progress = swipe.dx / swipe.distance
+        local target = swipe.right
+        if progress < 0 then
+            target = swipe.left
+            if not target then progress = progress * 0.09 end
+        end
+        local view = renderer()
+        if view then view.preview(swipe.workspace, target or 0, progress) end
     end,
     finish = function(event)
         local drag = swipe
-        swipe = nil
-        if not drag or event.cancelled or math.abs(drag.dx) < 36 then return end
+        if not drag then return end
         local m = hl.get_active_monitor()
-        if not m or m.id ~= drag.monitor or not m.active_workspace
-            or m.active_workspace.id ~= drag.workspace then return end
-        local invert = hl.get_config("gestures.workspace_swipe_invert")
-        local step = drag.dx < 0 and 1 or -1
-        navigate(invert == false and -step or step, false)
+        if event.cancelled or math.abs(drag.dx) < math.min(36, drag.distance * 0.5)
+            or not m or m.id ~= drag.monitor or not m.active_workspace or m.active_special_workspace
+            or m.active_workspace.id ~= drag.workspace then
+            cancelSwipe()
+            return
+        end
+        local step = drag.dx < 0 and -1 or 1
+        local expected = drag.right
+        if step < 0 then expected = drag.left end
+        if navigate(step, false, true) ~= expected then cancelSwipe(); return end
+        swipe = nil
+        local target = navigate(step, false, false, true)
+        if renderer() then renderer().finish(target or 0) end
     end,
 }
-hl.gesture({ fingers = 3, direction = "horizontal", action = "unset" })
+hl.on("hyprland.start", function()
+    hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/vela-swipe-start")
+end)
+hl.on("monitor.removed", cancelSwipe)
+hl.on("config.reloaded", function()
+    if renderer() then renderer().finish(0) end
+end)
 hl.gesture({ fingers = 3, direction = "horizontal", action = gesture })
 return navigate
