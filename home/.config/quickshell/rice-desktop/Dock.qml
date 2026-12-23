@@ -434,9 +434,17 @@ PanelWindow {
                                         return
                                     }
                                     dock.dismissPanels()
-                                    if (tile.wins.length && (e.button !== Qt.MiddleButton || !tile.modelData.entry))
-                                        dock.chooseWindow(tile.localClients[(tile.activeIndex+1) % tile.wins.length])
-                                    else if (e.button === Qt.MiddleButton || !tile.modelData.wins.length) tile.modelData.entry?.execute()
+                                    const entry = tile.modelData.entry
+                                    const here = tile.localClients.filter(c => c.workspace?.id === dock.workspace?.id || c.lastIpcObject?.pinned)
+                                    // Hover previews still offer every window on this monitor.
+                                    const launchHere = entry && (tile.modelData.pinKey || dock.scope === "workspace")
+                                    const choices = here.length || launchHere ? here : tile.localClients
+                                    if (entry && (e.button === Qt.MiddleButton || !choices.length)) {
+                                        entry.execute()
+                                    } else if (choices.length) {
+                                        const current = choices.findIndex(c => c.wayland?.activated)
+                                        dock.chooseWindow(choices[(current + 1) % choices.length])
+                                    }
                                 }
                             }
                         }

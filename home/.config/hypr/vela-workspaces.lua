@@ -55,15 +55,17 @@ local function navigate(step, move)
     local target
     for i, id in ipairs(ids) do
         if id == current.id then
-            if step == 0 then
-                target = highest + 1
-                table.insert(ids, i + 1, target)
-                order = ids
-                publish()
-            else
+            if step ~= 0 then
                 for j = i + step, step > 0 and #ids or 1, step do
                     if localIds[ids[j]] then target = ids[j]; break end
                 end
+            end
+            -- Focus-only arrows stop at the edge. Moving a window extends it.
+            if not target and (step == 0 or move) then
+                target = highest + 1
+                table.insert(ids, step < 0 and i or i + 1, target)
+                order = ids
+                publish()
             end
             break
         end

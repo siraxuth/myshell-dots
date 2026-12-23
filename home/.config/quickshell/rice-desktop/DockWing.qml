@@ -32,11 +32,14 @@ Item {
         path: wing.spaces && wing.enabledGroup ? Quickshell.env("XDG_RUNTIME_DIR") + "/hypr/"
             + Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") + "/vela-order" : ""
         watchChanges: true
+        // Keep the last complete order while an atomic replacement is loading.
+        property var ids: []
+        onLoaded: ids = text().trim().split(/\s+/).map(Number).filter(id => id > 0)
         onFileChanged: reload()
     }
     readonly property var localSpaces: {
         if (!spaces || !enabledGroup || !monitor) return []
-        const order = orderFile.text().split(" ").map(Number)
+        const order = orderFile.ids
         const rank = id => order.includes(id) ? order.indexOf(id) : order.length + id
         return Services.Hypr.workspaces.values.filter(w => w.id > 0 && w.monitor === monitor)
             .map(w => w.id).sort((a,b) => rank(a)-rank(b))

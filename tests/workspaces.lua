@@ -32,7 +32,11 @@ local function check(key, expected)
     assert(result == expected, key .. " returned " .. tostring(result))
 end
 check("SHIFT + DOWN", "move7")
-check("SHIFT + LEFT", nil)
+check("LEFT", nil)
+check("SHIFT + LEFT", "move8")
+spaces[6] = {id = 8, monitor = bottom}
+check("LEFT", "focus8")
+removed(table.remove(spaces))
 check("RIGHT", "focus7")
 check("SHIFT + SPACE", "focus8")
 spaces[6] = {id = 8, monitor = bottom}
@@ -48,7 +52,11 @@ check("RIGHT", "focus7")
 removed(table.remove(spaces))
 removed(table.remove(spaces))
 active = top
-check("SHIFT + RIGHT", nil)
+check("RIGHT", nil)
+check("SHIFT + RIGHT", "move8")
+spaces[6] = {id = 8, monitor = top}
+check("RIGHT", "focus8")
+removed(table.remove(spaces))
 check("SHIFT + UP", "move1")
 check("LEFT", "focus1")
 check("SHIFT + SPACE", "focus8")

@@ -71,18 +71,126 @@ Emoji data comes from [Unicode Emoji 17](https://unicode.org/Public/17.0.0/emoji
 
 ### Keyboard shortcuts
 
-| Keys with the Lua include | Action | Command |
-| --- | --- | --- |
-| Alt + Space | Launcher | `vela launcher` |
-| Super + . | Emoji picker | `vela-picker emoji` |
-| Super + V | Clipboard history | `vela-picker clipboard` |
-| Super + Alt + D | Dashboard | `vela dashboard` |
-| Super + Alt + M | Settings | `vela settings` |
-| Super + Shift + W | Wallpaper search | `vela wallpaper` |
-| Super + Shift + S | Capture | `vela capture` |
-| Super + Shift + R | Region recording | `vela record` |
+**Super** is the Windows key. The first two tables cover the bindings installed by `./install.sh --hyprland`. The [extended desktop profile](#extended-desktop-profile) lists the additional bindings on the original workstation. Check `hyprctl binds` for the effective map on your machine.
 
-Add `~/.local/bin` to your PATH for short commands. Configure input languages in Hyprland, for example `us,th`. Vela reads the active keyboard and does not overwrite your keyboard settings.
+#### Shell and pickers
+
+| Keys | Action | Command |
+| --- | --- | --- |
+| Alt + Space | Toggle the launcher | `vela launcher` |
+| Super + . | Search emoji | `vela-picker emoji` |
+| Super + V | Search clipboard history | `vela-picker clipboard` |
+| Super + Alt + D | Toggle the dashboard | `vela dashboard` |
+| Super + Alt + M | Open Settings | `vela settings` |
+| Super + Ctrl + W | Edit widgets on the focused display | `desktop-set edit on` |
+| Super + Shift + W | Search wallpapers | `vela wallpaper` |
+| Super + Shift + S | Open the capture overlay | `vela capture` |
+| Super + Shift + R | Record a region | `vela record` |
+
+Add `~/.local/bin` to your PATH for short commands. Configure languages such as `us,th` in Hyprland. The W and S shortcuts above use physical keycodes so they work with a Thai layout.
+
+#### Workspaces on each display
+
+| Keys | Action on the focused display |
+| --- | --- |
+| Super + Ctrl + Left / Right | Focus the previous / next workspace. Stop at the edge. |
+| Super + Ctrl + Shift + Space | Insert a blank workspace immediately after the current one and focus it. |
+| Super + Ctrl + Shift + Left / Up | Take the active window to the preceding workspace. At the first slot, create one before it. |
+| Super + Ctrl + Shift + Right / Down | Take the active window to the next workspace. At the last slot, create one after it. |
+
+For example, start with **1 Browser · 2 Code · 3 Music · 4 Chat**. From Code, press **Super + Ctrl + Shift + Space**. The Dock now shows **1 Browser · 2 Code · 3 Empty · 4 Music · 5 Chat**. Open an app in slot 3. Music and Chat keep their relative order. The other display keeps its own numbering.
+
+- Click a Dock number to focus that slot. Scroll over the numbers to step through the same display.
+- Moving requires a focused window. Hyprland normally removes an empty workspace after you leave it, so moving its last window can keep the total count unchanged. Special workspaces are excluded.
+- The numbers are local positions. Hyprland uses global IDs internally. Vela keeps the order across configuration reloads during the current login session. Inspect it with `cat "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/vela-order"` after the first insertion.
+- Click a pinned icon to cycle through windows here or launch the app here. Hover to choose a specific window elsewhere on this display. Middle-click requests another launch. Single-instance apps may raise their existing window. Right-click an app with a desktop entry to pin or unpin it.
+
+#### Inside the shell
+
+| Panel | Keys or gesture | Action |
+| --- | --- | --- |
+| Launcher | Type, then Enter | Search and open the selected result |
+| Launcher | Tab, Ctrl + J or Ctrl + N | Next result |
+| Launcher | Shift + Tab, Ctrl + K or Ctrl + P | Previous result |
+| Emoji and clipboard | Up / Down, Page Up / Down | Move by row or page |
+| Emoji and clipboard | Left / Right | Move between items when the search field is empty |
+| Emoji and clipboard | Enter / Shift + Enter | Choose / copy without auto-paste |
+| Emoji and clipboard | Esc or the opening shortcut | Close the picker |
+| Emoji | Right-click | Toggle a favorite |
+| Widget editor | Drag body / corner | Move / resize the widget |
+| Widget editor | Arrows / Shift + arrows | Move the selected widget by 1 / 10 pixels |
+| Widget editor | Delete or Backspace | Remove the selected widget |
+| Widget editor | Esc | Deselect, then press again to finish |
+| Widget editor | Enter or Done | Finish editing |
+| Capture | Esc | Cancel |
+
+In **Settings → Widgets**, choose **Shared** for one layout or **Separate** for independent layouts. Choose the display before changing widgets in Settings. The editor header shows the output name and lets you switch modes. The first separate layout keeps the existing widgets on the first display. Other displays start empty. Switching back restores saved layouts. Notes and tasks share their underlying content.
+
+#### Extended desktop profile
+
+These additional shortcuts belong to the original Hyprland configuration. The installer leaves your existing application choices and window bindings in place. Some actions require external programs or local scripts. In this profile **Super + Shift + R** records the full screen and **Super + Alt + D** is not assigned. Use **Super + K** or **Super + M** for the dashboard.
+
+| Desktop and apps | Action |
+| --- | --- |
+| Tap Super, Alt + Space or Super + Ctrl + S | Launcher |
+| Super + U, Super + Ctrl + I or Super + Alt + M | Settings |
+| Super + K / Super + M | Dashboard |
+| Ctrl + Alt + Esc / Ctrl + Shift + Esc | Performance dashboard |
+| Super + N / Ctrl + Alt + C | Notification center / clear notifications |
+| Super + Space | Next keyboard layout |
+| Super + T / W / E | Foot terminal / Zen browser / Thunar |
+| Super + Alt + E | Nemo |
+| Super + G / D / R | GitHub Desktop / Discord / calendar |
+| Super + Shift + I / F | Instagram / Facebook web app |
+| Ctrl + Alt + V | Audio mixer |
+| Super + Alt + T | Map the Veikk tablet to a display |
+| Super + Alt + V / Super + Shift + . | Alternate clipboard menu / Smile emoji picker |
+| Ctrl + Alt + Delete | Session menu |
+| Super + L or Super + Alt + L | Lock |
+| Super + Shift + L | Suspend, then hibernate |
+| Super + Ctrl + Shift + R / Super + Ctrl + Alt + R | Stop / restart the desktop shell |
+
+| Windows and navigation | Action |
+| --- | --- |
+| Super + Q / P | Close / pin the active window |
+| Super + F / Super + Alt + F | Fullscreen / maximize |
+| Super + Alt + Space | Toggle floating |
+| Super + J | Toggle split direction |
+| Super + comma / Super + Shift + comma | Toggle group / toggle group lock |
+| Super + Tab / Shift + Alt + Tab | Overview / cycle backward |
+| Ctrl + Alt + Tab / Ctrl + Shift + Alt + Tab | Next / previous group member |
+| Super + arrows / Super + Shift + arrows | Focus / move in a direction |
+| Super + Alt + arrows | Resize by 10 pixels |
+| Super + Shift + minus / equals | Decrease / increase height |
+| Super + left drag / right drag | Move / resize a window |
+| Super + X with pointer movement | Resize |
+| Super + Ctrl + Backslash / Super + Alt + Backslash | Center window / picture-in-picture |
+| Super + digit or Super + Ctrl + digit | Focus global workspace ID 1–10. Zero selects 10. |
+| Super + Shift + digit or Super + Alt + digit, optionally with Ctrl | Move to the global workspace ID |
+| Super + Page Up / Page Down or Super + wheel | Step through Hyprland workspaces in compositor order |
+| Super + Alt + Page Up / Page Down or Super + Alt + wheel | Move a window in compositor order |
+| Super + Ctrl + N | Move to a new workspace after the highest global ID |
+| Super + S / Super + Alt + S | Toggle the magic workspace / send a window there |
+| Super + I | Toggle Infinite Desktop |
+
+In **Infinite Desktop**, use **Super + Ctrl + arrows** to center the nearest window, **Super + Alt + arrows** or **Super + Alt + pointer movement** to pan, **Super + wheel** to pan vertically and **Super + Shift + wheel** to pan horizontally. **Ctrl + wheel** zooms and **Super + Alt + 0** resets zoom. A four-finger swipe pans and a pinch zooms. Press **Super + I** again to restore normal navigation.
+
+| Capture, zoom and media | Action |
+| --- | --- |
+| Print Screen or Super + Print Screen | Screenshot menu |
+| Super + Shift + Alt + S / Super + Shift + T | Alternate screenshot tool / OCR |
+| Super + Shift + C | Pick and copy a color |
+| Super + Shift + R | Full-screen recording in this profile |
+| Super + Alt + R, Ctrl + Alt + R or Super + Shift + Alt + R | Alternate recording script |
+| Alt + 1 | Zoom and annotate |
+| Super + minus / equals, Ctrl + Alt + 0 | Zoom out / in, reset zoom |
+| Super + Shift + M or audio mute key | Toggle output mute |
+| Volume up / down | Unmute and adjust volume in 10% steps |
+| Microphone mute key | Toggle microphone mute |
+| Brightness up / down | Adjust display brightness |
+| Super + Ctrl + Space or media play / pause | Toggle playback |
+| Super + Ctrl + minus / equals or previous / next media key | Previous / next track |
+| Media stop | Stop playback |
 
 ### App notifications
 
