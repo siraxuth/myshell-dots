@@ -45,9 +45,25 @@ cd myshell-dots
 - **Already have dependencies?** Run `./install.sh` without flags. Only `--packages` invokes sudo for [pacman packages](packages.txt). Ensure Git, a C++20 compiler, CMake, Ninja, Rust and Python with venv are available. The build downloads locked Cargo dependencies and Material Color Utilities into a private Python environment.
 - **Want autostart and shortcuts?** Run `./install.sh --hyprland` to append `require("vela")` to an existing `~/.config/hypr/hyprland.lua`. Review [vela.lua](home/.config/hypr/vela.lua) for shortcut conflicts first. The flag combines with `--packages`. Without it, your main Hyprland file stays untouched.
 - **Upgrading from another shell?** Disable its autostart before starting Vela. Keep your existing screen locker until you have verified locking and unlocking. Fresh installs leave boot locking off. The installer preserves an existing Vela service with boot locking enabled. It never changes system PAM or display manager configuration.
-- **Updates** use `git pull --ff-only` and another run of the installer. Exit the shell before replacing a running installation. Never upgrade during a locked session. To use the bootstrap helper, run `bash bootstrap.sh` from a downloaded copy.
+- **Already installed before the Updates page was added?** Run `git pull --ff-only` in your clean checkout, then run `./install.sh` once to register the installed revision and install the updater. Back up local code edits before this one-time full install. Future updates run from [Settings → Updates](#shell-updates).
 
 The installer builds the native modules and Rust helper before deploying. It backs up replaced files under `~/.local/state/vela/backups/`, keeps existing preferences under `~/.config/rice/`, and installs the shell, settings and tools under `~/.config/quickshell/` and `~/.local/`. Use a standard home path without spaces. Build with `JOBS=1 ./install.sh` on low-memory machines.
+
+### Shell updates
+
+![Vela Settings showing the Updates page](docs/updates.png)
+
+Open **Settings → Updates** or run `vela settings 25`. Choose **Check for updates** to fetch the public GitHub main branch into a private Git cache. The first check downloads repository history. Later checks reuse that cache. No change is installed by checking.
+
+1. Read the illustrated highlights and commit summaries. **Review files** shows the paths that will change, including removals. Locally edited files appear separately.
+2. **Install update → Confirm install** applies the exact revision you reviewed. The updater checks the files again before writing. It preserves existing preferences in `~/.config/rice/`, skips conflicting local files and backs up files it replaces or removes.
+3. Reopen Settings after installation. Sign out and back in for new native libraries and compositor bindings. **Open last backup** opens the timestamped directory in `~/.local/state/vela/backups/`. Its manifest lists newly added files. An ordinary write failure restores the previous files automatically.
+
+**Install updates daily** is opt-in. It enables a systemd user timer that installs code from this repository as your user, including build scripts for changed native components. It pauses on conflicts or if Vela cannot confirm the session is unlocked. Keep it off if you prefer to review changes. The updater never installs system packages. Fix missing build dependencies before trying again.
+
+Use `vela-update status` for the cached preview, `vela-update check` to refresh it, or `journalctl --user -u vela-update.service` to diagnose scheduled runs. Your source checkout stays independent of the installed files.
+
+For maintainers, add a dated JSON file under [docs/releases](docs/releases) with a short `title`, a `body` and an optional `image` path to a PNG under `docs/` up to 3 MB. Unannotated commits still appear as summaries.
 
 ### Launcher and desktop effects
 

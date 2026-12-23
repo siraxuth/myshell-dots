@@ -352,13 +352,15 @@ FloatingWindow {
         { name: "Advanced connectivity", icon: "\uf013" },
         { name: "Storage", icon: "\uf013" },
         { name: "Calendar events", icon: "\uf013" },
-        { name: "Infinite Desktop", icon: "\uf0b2" }
+        { name: "Infinite Desktop", icon: "\uf0b2" },
+        { name: "Updates", icon: "\uf019" }
     ]
 
 
     // the sidebar: Home, then groups with an arrow (touch one to see its pages)
     readonly property var navTree: [
         { page: 0 },
+        { page: 25 },
         { sep: true },
         { group: "look", name: "Appearance", icon: "\udb80\udfd8", pages: [8, 9] },
         { group: "desk", name: "Desktop", icon: "\uf108", pages: [24, 12, 13, 4, 11] },
@@ -1029,6 +1031,7 @@ FloatingWindow {
             PageSlot { nav: win; idx: 21; cur: win.page; page: Component { ImportedSettingsPage { anchors.fill: parent; registryIndex: 4; initialSubpage: 0 } } }
             PageSlot { nav: win; idx: 22; cur: win.page; page: Component { ImportedSettingsPage { anchors.fill: parent; registryIndex: 9; initialSubpage: 0 } } }
             PageSlot { nav: win; idx: 23; cur: win.page; page: Component { ImportedSettingsPage { anchors.fill: parent; registryIndex: 7; initialSubpage: 2 } } }
+            PageSlot { nav: win; idx: 25; cur: win.page; page: Component { UpdatesPage { anchors.fill: parent; current: win.page === 25 } } }
             PageSlot { nav: win; idx: 24; cur: win.page; page: Component { InfinitePage { anchors.fill: parent; ctl: win } } }
         }
 

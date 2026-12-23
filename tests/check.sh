@@ -50,3 +50,5 @@ python3 -B tests/app-alerts.py
 python3 tests/dock-fit.py
 python3 tests/launcher-viz.py
 if command -v lua >/dev/null; then lua tests/workspaces.lua; fi
+bash -n build-native.sh
+python3 tests/updates.py

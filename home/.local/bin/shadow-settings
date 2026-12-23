@@ -67,7 +67,10 @@ def open_settings(home, page=-1, wait_seconds=15):
         if child is not None and child.poll() is not None:
             raise RuntimeError('Settings exited before opening. Inspect: ' + str(log_path))
         time.sleep(.15)
-        reply = query(config, 'showPage', page)
+        try:
+            reply = query(config, 'showPage', page)
+        except subprocess.TimeoutExpired:
+            continue
         if reply:
             return reply
     raise RuntimeError('Settings did not acknowledge opening; no duplicate started. '
@@ -79,9 +82,9 @@ def main():
     parser.add_argument('page', type=int, nargs='?', default=-1)
     parser.add_argument('--check', action='store_true', help='Read status without opening a window')
     args = parser.parse_args()
-    # The 25 local pages retain their numbering, including Recorder at page 5.
-    if not -1 <= args.page < 25:
-        parser.error('page must be between 0 and 24')
+    # The 26 local pages retain their numbering, including Recorder at page 5.
+    if not -1 <= args.page < 26:
+        parser.error('page must be between 0 and 25')
     home = Path.home()
     imports = str(home / '.local/share/shadow-shell/native/qml')
     os.environ['QML_IMPORT_PATH'] = imports + (':' + os.environ['QML_IMPORT_PATH'] if os.environ.get('QML_IMPORT_PATH') else '')

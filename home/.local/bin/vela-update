@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Review and apply one pinned Vela main revision, as the desktop user."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+HOME = Path.home()
+STATE = HOME / ".local/state/vela"
+CACHE = HOME / ".cache/vela/updates"
+REPO = CACHE / "main.git"
+REMOTE = "https://github.com/siraxuth/myshell-dots.git"
+VERSION = STATE / "installation.json"
+PLAN = STATE / "pending.json"
+TIMER = "vela-update.timer"
+NATIVE = {"picker": ".local/bin/vela-picker", "capture": ".local/bin/shadow-capture",
+          "viz": ".local/bin/vela-viz", "layer": ".local/lib/shadow-shell/notification-layer.so",
+          "qt": ".local/share/shadow-shell/native/"}
+
+
+def run(args, cwd=None, timeout=120):
+    result = subprocess.run(args, cwd=cwd, timeout=timeout, capture_output=True,
+                            env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    if result.returncode:
+        raise RuntimeError(result.stderr.decode(errors="replace")[-450:] or "Command failed: " + args[0])
+    return result.stdout
+
+
+def git(*args):
+    return run(["git", "--git-dir", str(REPO), *args])
+
+
+def read(path):
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def write(path, data, mode=0o600):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(data)
+    try:
+        os.chmod(tmp.name, mode)
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+def save(path, obj):
+    write(path, json.dumps(obj).encode())
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def destination(name):
+    rel = Path(name)
+    if rel.is_absolute() or ".." in rel.parts or not name.startswith((".config/", ".local/bin/", ".local/lib/", ".local/share/")):
+        raise ValueError("Unexpected install path " + name)
+    dest = HOME / rel
+    if any(p.is_symlink() for p in [dest, *dest.parents] if p != HOME and HOME in p.parents):
+        raise ValueError("Symlink in install path " + name)
+    return dest
+
+
+def native_files(root, groups):
+    for group in groups:
+        path = root / NATIVE[group]
+        for f in (path.rglob("*") if group == "qt" else [path]):
+            if f.is_file() and not f.is_symlink():
+                yield str(f.relative_to(root))
+
+
+def record(rev, checkout=None):
+    if not re.fullmatch("[0-9a-f]{40}", rev):
+        raise ValueError("Expected a Git commit")
+    state = {"rev": rev, "native": {n: digest((HOME/n).read_bytes()) for n in native_files(HOME, NATIVE)}}
+    if checkout:
+        source = Path(checkout)
+        notes = sorted((source / "docs/releases").glob("*.json"))
+        if notes:
+            release = read(notes[-1])
+            image = release.pop("image", "")
+            if re.fullmatch(r"docs/[a-zA-Z0-9/_-]+[.]png", image) and (source/image).is_file():
+                release["image"] = cache_image((source/image).read_bytes())
+            state["cards"] = [release]
+    save(VERSION, state)
+    PLAN.unlink(missing_ok=True)
+
+
+def blob(rev, name):
+    entry = git("ls-tree", rev, "--", "home/" + name)
+    if not entry:
+        return None
+    mode = entry.split()[0]
+    if mode not in (b"100644", b"100755"):
+        raise ValueError("Unsupported file " + name)
+    data = git("show", rev + ":home/" + name)
+    if name.endswith(".qml") or Path(name).parent.name == "bin":
+        data = data.replace(b"@VELA_HOME@", os.fsencode(HOME))
+    return data, int(mode[-3:], 8)
+
+
+def cache_image(data):
+    if len(data) > 3000000 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ""
+    image = CACHE / (digest(data) + ".png")
+    if not image.exists():
+        write(image, data)
+    return image.as_uri()
+
+
+def highlights(base, target):
+    cards = []
+    if base == target:
+        paths = git("ls-tree", "-r", "--name-only", target, "--", "docs/releases").decode().splitlines()[-1:]
+    else:
+        paths = git("diff", "--name-only", "--diff-filter=AM", base, target, "--", "docs/releases").decode().splitlines()
+    for path in sorted(paths, reverse=True):
+        if not re.fullmatch(r"docs/releases/[a-zA-Z0-9_-]+[.]json", path):
+            continue
+        info = json.loads(git("show", target + ":" + path))
+        card = {"title": str(info["title"])[:100], "body": str(info["body"])[:360]}
+        art = info.get("image", "")
+        if re.fullmatch(r"docs/[a-zA-Z0-9/_-]+[.]png", art):
+            data = git("show", target + ":" + art)
+            card["image"] = cache_image(data)
+        cards.append(card)
+        if len(cards) == 6:
+            break
+    return cards
+
+
+def check():
+    current = read(VERSION).get("rev")
+    if not current:
+        raise ValueError("Install from a Git checkout first to register the current version.")
+    if not REPO.exists():
+        run(["git", "init", "--bare", str(REPO)])
+    git("fetch", "--no-tags", REMOTE, "refs/heads/main:refs/heads/main")
+    target = git("rev-parse", "refs/heads/main").decode().strip()
+    if subprocess.run(["git", "--git-dir", str(REPO), "merge-base", "--is-ancestor", current, target],
+                      capture_output=True).returncode:
+        raise ValueError("Installed version is outside main history. No files were changed.")
+    names = git("diff", "--no-renames", "--name-only", "-z", current, target).decode().split("\0")
+    files, groups, skipped = [], set(), []
+    for path in filter(None, names):
+        if path.startswith("native/picker/"):
+            groups.add("picker")
+        elif path == "native/visualizer.c":
+            groups.add("viz")
+        elif path == "native/notification-layer.c":
+            groups.add("layer")
+        elif path.startswith(("native/plugin/", "native/CMakeLists.txt")):
+            groups.add("qt")
+        if "/backend/shadow-capture/" in path:
+            groups.add("capture")
+        if not path.startswith("home/"):
+            continue
+        name = path[5:]
+        try:
+            dest = destination(name)
+        except ValueError:
+            skipped.append(name)
+            continue
+        before, after = blob(current, name), blob(target, name)
+        old = (dest.read_bytes(), dest.stat().st_mode & 0o777) if dest.is_file() else None
+        if old == after:
+            continue
+        if old != before or (old and name.startswith(".config/rice/")) or (dest.exists() and not old):
+            skipped.append(name)
+            continue
+        files.append(name)
+    notes = git("log", "-12", "--format=%s", current + ".." + target).decode(errors="replace").splitlines()
+    plan = dict(base=current, target=target, files=files, groups=sorted(groups), skipped=skipped,
+                notes=notes, cards=highlights(current, target), checked=int(time.time()))
+    if target == current:
+        plan["notes"] = read(VERSION).get("notes", [])
+        plan["cards"] = plan["cards"] or read(VERSION).get("cards", [])
+        plan["skipped"] = read(VERSION).get("skipped", [])
+    save(PLAN, plan)
+    return plan
+
+
+def replace(name, payload):
+    dest = destination(name)
+    if payload is None:
+        dest.unlink(missing_ok=True)
+    else:
+        write(dest, *payload)
+
+
+def require_unlocked():
+    shell = HOME / ".config/quickshell/rice-desktop"
+    if not shell.is_dir():
+        return
+    try:
+        reply = run(["qs", "ipc", "-p", str(shell), "call", "lock", "isLocked"], timeout=5)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        reply = b""
+    if reply.strip() != b"false":
+        raise ValueError("Open Vela and unlock the session before installing updates.")
+
+
+def apply(target):
+    state, plan = read(VERSION), read(PLAN)
+    if not target or target != plan.get("target") or plan["base"] != state["rev"]:
+        raise ValueError("The preview has changed. Check again.")
+    if not re.fullmatch("[0-9a-f]{40}", target):
+        raise ValueError("Invalid update revision")
+    if target == state["rev"]:
+        return
+    require_unlocked()
+    pending = {}
+    with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
+        root = Path(tmp)
+        groups = plan["groups"]
+        if groups:
+            run(["git", "--git-dir", str(REPO), "--work-tree", tmp, "checkout", "-f", target, "--", "native", "build-native.sh", "home"])
+            stage = root / "stage"
+            run(["bash", "build-native.sh", str(stage), str(root/"build"), *groups], cwd=root, timeout=3600)
+            for name in native_files(stage, groups):
+                dest = destination(name)
+                if dest.exists() and digest(dest.read_bytes()) != state["native"].get(name):
+                    raise ValueError("Locally modified binary: " + name)
+                built = stage / name
+                data = built.read_bytes()
+                if not dest.exists() or dest.read_bytes() != data:
+                    pending[name] = (data, built.stat().st_mode & 0o777)
+                state["native"][name] = digest(data)
+        for name in plan["files"]:
+            pending[name] = blob(target, name)
+        backup = STATE / "backups" / ("update-" + str(time.time_ns()))
+        backup.mkdir(parents=True)
+        original = {}
+        for name in pending:
+            dest = destination(name)
+            old = (dest.read_bytes(), dest.stat().st_mode & 0o777) if dest.exists() else None
+            if name in plan["files"] and old != blob(plan["base"], name):
+                raise ValueError("File changed since preview: " + name)
+            original[name] = old
+            if old:
+                write(backup/name, *old)
+        save(backup/"manifest.json", dict(base=plan["base"], target=target, added=[n for n in original if not original[n]]))
+        require_unlocked()
+        done = []
+        try:
+            # Apply settings last, since Quickshell may reload the calling page.
+            for name in sorted(pending, key=lambda n: n.startswith(".config/quickshell/rice-settings/")):
+                replace(name, pending[name])
+                done.append(name)
+            state.update(rev=target, previous=plan["base"], notes=plan["notes"], cards=plan["cards"], skipped=plan["skipped"],
+                         count=len(done), backup=str(backup))
+            save(VERSION, state)
+        except BaseException:
+            for name in reversed(done):
+                replace(name, original[name])
+            raise
+    PLAN.unlink(missing_ok=True)
+    if any(n.startswith(".config/systemd/") for n in pending):
+        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+
+
+def status():
+    state, plan = read(VERSION), read(PLAN)
+    if plan.get("base") != state.get("rev"):
+        plan = {}
+    auto = subprocess.run(["systemctl", "--user", "is-enabled", "--quiet", TIMER], capture_output=True).returncode == 0
+    return dict(installed=state.get("rev",""), auto=auto, backup=state.get("backup",""),
+                lastCount=state.get("count",0), **dict({"notes":state.get("notes",[]), "cards":state.get("cards",[]),
+                "skipped":state.get("skipped",[])}, **plan))
+
+
+def main(args):
+    STATE.mkdir(parents=True, exist_ok=True)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with (STATE/"update.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        cmd = args[0]
+        if cmd == "record":
+            record(args[1], args[2] if len(args) > 2 else None)
+        elif cmd in ("check", "daily"):
+            plan = check()
+            if cmd == "daily" and plan["base"] != plan["target"]:
+                if plan["skipped"]:
+                    raise ValueError("Review local edits in Settings → Updates.")
+                apply(plan["target"])
+        elif cmd == "apply":
+            apply(args[1])
+        elif cmd == "auto":
+            run(["systemctl", "--user", "enable" if args[1] == "on" else "disable", "--now", TIMER])
+        elif cmd != "status":
+            raise ValueError("Use status, check, apply REV or auto on|off")
+        print(json.dumps(status()))
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:] or ["status"])
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}))
+        sys.exit(1)

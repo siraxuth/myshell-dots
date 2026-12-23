@@ -1,0 +1,7 @@
+[Unit]
+Description=Install Vela Shell updates from main
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/vela-update daily
+TimeoutStartSec=75min
