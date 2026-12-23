@@ -67,6 +67,8 @@ Item {
                 PopupMock {
                     required property int index
                     attachment: page.v("attachment", "curve")
+                    frameColor: page.v("frameColor", "#121318")
+                    stackGap: page.v("popup_gap", 3) * 0.85
                     side: page.v("pos_x", "right")
                     atTop: page.v("pos_y", "top") === "top"
                     first: index === 0
@@ -75,7 +77,7 @@ Item {
                     heading: first ? "Vela Shell" : "Liney"
                     message: first ? "Your screenshot is ready" : "New message"
                     readonly property real inset: joined ? 0 : page.v("popup_inset", 10) * 0.85
-                    readonly property real offset: inset + index * (height + page.v("popup_gap", 3) * 0.85)
+                    readonly property real offset: inset + index * (height + (curved ? 0 : stackGap))
                     readonly property string ps: page.v("popup_style", "match")
                     look: ps === "match" ? page.v("style", "glass") : ps
                     acc: page.v("accent", true) ? page.v("accent_color", "#d4d4d4") : "#F6F5F4"
@@ -109,7 +111,7 @@ Item {
         SectionTitle { text: "Popup shape"; sub: "Alerts float automatically in fullscreen or when the frame is hidden." }
         SegRow {
             label: "Attachment"
-            desc: "Curve connects both ends of the stack"
+            desc: "Curve follows the screen frame as cards slide in and out"
             options: [{label:"Curve",value:"curve"}, {label:"Edge",value:"edge"}, {label:"Float",value:"float"}]
             current: page.v("attachment", "curve")
             onChosen: x => page.setv("attachment", x)

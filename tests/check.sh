@@ -52,3 +52,4 @@ python3 tests/launcher-viz.py
 if command -v lua >/dev/null; then lua tests/workspaces.lua; fi
 bash -n build-native.sh
 python3 tests/updates.py
+python3 tests/notification-frame.py

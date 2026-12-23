@@ -210,6 +210,10 @@ In **Infinite Desktop**, use **Super + Ctrl + arrows** to center the nearest win
 
 ### App notifications
 
+![Two alerts inside the curved screen frame](docs/notification-stack.png)
+
+In **Settings → Notifications → Popup shape**, choose **Curve** for a shared outer frame. It follows the tint and opacity of the display edge. The frame opens first, then cards fade in. Dismissing one card leaves the remaining alerts attached. Use **Edge** for a straight connection or **Float** for separate popups. Fullscreen switches to floating automatically. Lite mode skips the extra entrance animation.
+
 Open **Settings → Notifications → App notifications**. Select **Pop-up**, **Center** (silent history) or **Off** for Instagram and Liney. Add other applications using the exact name they send to SwayNC. The per-app sound switch controls Vela’s chime. Apps that play their own sounds have separate controls.
 
 **Send test** exercises local desktop delivery. **Refresh** shows the last time SwayNC received a notification from the app separately from tests and backup alerts. Vela stores timestamps only for these diagnostics. The notification center retains its own history.

@@ -1,0 +1,5 @@
+{
+  "title": "A single curved frame for alerts",
+  "body": "The frame takes its tint and opacity from the screen edge. Cards appear inside it after the frame opens. Dismiss a card and the frame follows the remaining stack. Fullscreen alerts still float.",
+  "image": "docs/notification-stack.png"
+}

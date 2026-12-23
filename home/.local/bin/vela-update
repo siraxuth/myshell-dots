@@ -84,12 +84,12 @@ def record(rev, checkout=None):
     if checkout:
         source = Path(checkout)
         notes = sorted((source / "docs/releases").glob("*.json"))
-        if notes:
-            release = read(notes[-1])
+        for note in reversed(notes[-2:]):
+            release = read(note)
             image = release.pop("image", "")
             if re.fullmatch(r"docs/[a-zA-Z0-9/_-]+[.]png", image) and (source/image).is_file():
                 release["image"] = cache_image((source/image).read_bytes())
-            state["cards"] = [release]
+            state.setdefault("cards", []).append(release)
     save(VERSION, state)
     PLAN.unlink(missing_ok=True)
 
@@ -119,7 +119,7 @@ def cache_image(data):
 def highlights(base, target):
     cards = []
     if base == target:
-        paths = git("ls-tree", "-r", "--name-only", target, "--", "docs/releases").decode().splitlines()[-1:]
+        paths = git("ls-tree", "-r", "--name-only", target, "--", "docs/releases").decode().splitlines()[-2:]
     else:
         paths = git("diff", "--name-only", "--diff-filter=AM", base, target, "--", "docs/releases").decode().splitlines()
     for path in sorted(paths, reverse=True):

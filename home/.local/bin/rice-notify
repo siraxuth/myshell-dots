@@ -754,6 +754,22 @@ def hex_rgba(h, a):
         return "rgba(212, 212, 212, %.2f)" % a
 
 
+FRAME_COLOR = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DIR, "vela-notify-frame-color")
+
+
+def frame_colour(fallback, qml=False):
+    try:
+        value = open(FRAME_COLOR).read().strip()
+        if re.fullmatch(r"#[0-9a-fA-F]{8}", value):
+            r, g, b, a = bytes.fromhex(value[1:])
+            if qml:
+                return "#%02x%02x%02x%02x" % (255 if flat() else a, r, g, b)
+            return "rgba(%d,%d,%d,%.4f)" % (r, g, b, 1 if flat() else a / 255)
+    except OSError:
+        pass
+    return fallback
+
+
 def popup_geometry(c, match, acc):
     """Attach only the outside ends of the stack to the reserved screen frame."""
     mode, side, edge = c["attachment"], c["pos_x"], c["pos_y"]
@@ -796,36 +812,60 @@ def popup_geometry(c, match, acc):
     fill = match if style == "match" else "rgba(%d,%d,%d,%.2f)" % (*base, alpha)
     radius = {"pill": 999, "minimal": 8, "accent": 10, "island": 28}.get(style, c["radius"])
     rules.append(f"{card} {{ background: {fill}; border: none; border-radius: {radius}px; }}")
-    if side != "center":
+    if not curve and side != "center":
         rules.append(f"{card} {{ border-top-{side}-radius: 0; border-bottom-{side}-radius: 0; }}")
-    rules.append(f"{near} .notification-background .notification {{ border-{edge}-left-radius: 0; border-{edge}-right-radius: 0; }}")
+    if not curve:
+        rules.append(f"{near} .notification-background .notification {{ border-{edge}-left-radius: 0; border-{edge}-right-radius: 0; }}")
     if curve:
-        # Keep one continuous outer surface and put the gap inside the frame.
-        tint = "0,0,0" if style == "light" else "255,255,255"
-        rules.extend([
-            f"{card} {{ margin-{opposite}: 0; border-radius: 0; padding: 0 5px; }}",
-            f"{near} .notification-background .notification {{ padding-{edge}: 5px; }}",
-            f"{far} .notification-background .notification {{ padding-{opposite}: 5px; }}",
-            f"{card} .notification-default-action {{ background: rgba({tint},0.065); "
-            f"border-radius: {min(20,max(4,radius-5))}px; margin-{opposite}: {gap}px; }}",
-            f"{card} .notification-default-action:hover {{ background: rgba({tint},0.12); }}",
-            f"{far} .notification-default-action {{ margin-{opposite}: 0; }}",
-        ])
-        for corner in (["left","right"] if side == "center" else ["left" if side == "right" else "right"]):
-            rules.append(f"{far} .notification-background .notification {{ border-{opposite}-{corner}-radius: {min(radius,32)}px; }}")
-        # The row and its child paint different ends so a single popup can have both.
-        def wing(x, y):
-            return f"radial-gradient(circle {curve}px at {x} {y}, transparent {curve-1}px, {fill} {curve}px)"
+        # Paint the stack on the viewport, outside SwayNC's swipeable children.
+        # Its allocation follows the animated list, including removal of the last row.
+        viewport = window + " > scrolledwindow"
+        frame = frame_colour(fill)
+        rounding = min(28, max(18, c["radius"]))
+        tail = curve if side != "center" else 0
         corners = ["left", "right"] if side == "center" else ["left" if side == "right" else "right"]
-        images = ", ".join(wing(x, opposite) for x in corners)
-        positions = ", ".join(f"{x} {edge}" for x in corners)
-        rules.append(f"{near} {{ background-image: {images}; background-position: {positions}; "
-                     f"background-repeat: no-repeat; background-size: {curve}px {curve}px; }}")
-        if side != "center":
-            rules.append(f"{far} .notification-background .notification {{ margin-{opposite}: {curve}px; }}")
-            rules.append(f"{far} .notification-background {{ background-image: {wing(corners[0], opposite)}; "
-                         f"background-position: {side} {opposite}; background-repeat: no-repeat; "
-                         f"background-size: {curve}px {curve}px; }}")
+        layers = []
+        def layer(image, x, y, width, height):
+            layers.append((image, f"{x} {y}", f"{width} {height}"))
+        def span(n):
+            return f"calc(100% - {n}px)" if n else "100%"
+        def wing(x):
+            return f"radial-gradient(circle {curve}px at {x} {opposite}, transparent {curve-1}px, {frame} {curve}px)"
+        solid = f"linear-gradient({frame}, {frame})"
+        layer(solid, side, edge, span(len(corners)*(curve+rounding)), span(tail))
+        for outer in corners:
+            inner = "right" if outer == "left" else "left"
+            x = f"{curve}px" if outer == "left" else span(curve)
+            layer(wing(outer), outer, edge, f"{curve}px", f"{curve}px")
+            layer(solid, x, edge, f"{rounding}px", span(tail+rounding))
+            y = span(tail) if edge == "top" else f"{tail}px"
+            arc = f"radial-gradient(circle {rounding}px at {inner} {edge}, {frame} {rounding-1}px, transparent {rounding}px)"
+            layer(arc, x, y, f"{rounding}px", f"{rounding}px")
+        if tail:
+            layer(wing(corners[0]), side, opposite, f"{curve}px", f"{curve}px")
+        images, positions, sizes = (", ".join(values) for values in zip(*layers))
+        tint = "0,0,0" if style == "light" or c["colors"] == "white" else "255,255,255"
+        inner_fill = fill if style in ("light", "solid", "island") or c["colors"] == "white" else f"rgba({tint},0.09)"
+        offset = -8 if edge == "top" else 8
+        rules.extend([
+            f"{viewport} {{ background-image: {images}; background-position: {positions}; "
+            f"background-size: {sizes}; background-repeat: no-repeat; }}",
+            f"{card} {{ margin: 0 {right+7}px 0 {left+7}px; margin-{opposite}: {gap}px; "
+            f"border-radius: {min(26,max(12,radius))}px; background: {inner_fill}; box-shadow: none; }}",
+            f"{card} .notification-default-action {{ border-radius: inherit; background: transparent; }}",
+            f"{card} .notification-default-action:hover {{ background: rgba({tint},0.065); }}",
+            f"{near} .notification-background {{ padding-{edge}: 7px; }}",
+            f"{far} .notification-background .notification {{ margin-{opposite}: {tail+7}px; }}",
+        ])
+        if not flat() and not os.path.exists(HOME + "/.cache/rice/lite"):
+            rules.extend([
+                "@keyframes vela-frame { from { transform: scale(0.94,0.36); opacity: 0; } "
+                "to { transform: scale(1,1); opacity: 1; } }",
+                "@keyframes vela-card { from { opacity: 0; transform: translateY(" + str(offset) + "px); } "
+                "100% { opacity: 1; transform: translateY(0); } }",
+                f"{viewport} {{ transform-origin: {side} {edge}; animation: vela-frame 220ms cubic-bezier(0.2,0.85,0.25,1) both; }}",
+                f"{wrap} {{ animation: vela-card 190ms cubic-bezier(0.18,0.8,0.25,1) 135ms both; }}",
+            ])
     if style == "accent":
         rules.append(f"{card} {{ border-{'right' if side == 'left' else 'left'}: 3px solid {acc}; }}")
     rules.append(f"{card}.critical {{ box-shadow: inset 0 0 0 2px rgba(255,107,107,0.85); }}")
@@ -1088,6 +1128,7 @@ def main(argv):
         out["have_power_profiles"] = power_profiles_ok()
         out["have_backlight"] = backlight_device() != ""
         out["flat"] = flat()
+        out["frameColor"] = frame_colour("#121318", qml=True)
         print(json.dumps(out))
         return
     if cmd == "test":
@@ -1100,6 +1141,10 @@ def main(argv):
     lk = open(DIR + "/.notify.lock", "w")
     fcntl.flock(lk, fcntl.LOCK_EX)
     if cmd == "frame":
+        if len(argv) == 4 and re.fullmatch(r"#[0-9a-fA-F]{8}", argv[3]):
+            with open(FRAME_COLOR, "w") as out:
+                out.write(argv[3])
+            argv = argv[:3]
         if argv[2:] == ["off"]:
             open(FRAMELESS, "w").close()
         elif argv[2:] == ["on"]:

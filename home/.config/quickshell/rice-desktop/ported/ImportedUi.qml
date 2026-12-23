@@ -22,6 +22,13 @@ Scope {
     // SwayNC places new popups on the focused output.
     readonly property var frameWindow: ShellState.componentsForActive()?.rootWindow ?? null
     readonly property bool detached: frameWindow?.borderLayoutThickness === 0
+    readonly property string frameColour: {
+        if (!frameWindow) return ""
+        const colour = frameWindow.surfaceColour
+        const opacity = frameWindow.linked ? frameWindow.dockPanel.glassOpacity : 1
+        return "#" + [colour.r, colour.g, colour.b, opacity].map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("")
+    }
+    onFrameColourChanged: frameSync.restart()
     onDetachedChanged: frameSync.restart()
     onFrameWindowChanged: frameSync.restart()
     Process { id: frameWriter }
@@ -31,7 +38,7 @@ Scope {
         onTriggered: {
             if (!frameWindow) return;
             if (frameWriter.running) { restart(); return; }
-            frameWriter.command = [Quickshell.env("HOME") + "/.local/bin/rice-notify", "frame", detached ? "off" : "on"];
+            frameWriter.command = [Quickshell.env("HOME") + "/.local/bin/rice-notify", "frame", detached ? "off" : "on", frameColour];
             frameWriter.running = true;
         }
     }

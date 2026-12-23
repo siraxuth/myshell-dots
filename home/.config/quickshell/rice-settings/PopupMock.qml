@@ -5,6 +5,9 @@ import QtQuick.Shapes
 Item {
     id: m
     property string attachment: "float"
+    readonly property bool curved: attachment === "curve" && flare > 0
+    property color frameColor: "#121318"
+    property real stackGap: 3
     property string side: "right"
     property bool atTop: true
     property bool first: true
@@ -82,7 +85,7 @@ Item {
 
     // soft drop shadow
     Rectangle {
-        visible: m.shadowOn && m.look !== "glow"
+        visible: !m.curved && m.shadowOn && m.look !== "glow"
         anchors.fill: card
         anchors.topMargin: 2
         anchors.bottomMargin: -2
@@ -92,7 +95,7 @@ Item {
     }
     // glow
     Rectangle {
-        visible: m.look === "glow"
+        visible: !m.curved && m.look === "glow"
         anchors.fill: card
         anchors.margins: -5
         radius: card.radius + 5
@@ -103,12 +106,12 @@ Item {
     Rectangle {
         id: card
         anchors.fill: parent
-        radius: m.r
-        topLeftRadius: m.joined && (m.side === "left" || (m.atTop && m.first)) ? 0 : radius
-        topRightRadius: m.joined && (m.side === "right" || (m.atTop && m.first)) ? 0 : radius
-        bottomLeftRadius: m.joined && (m.side === "left" || (!m.atTop && m.first)) ? 0 : radius
-        bottomRightRadius: m.joined && (m.side === "right" || (!m.atTop && m.first)) ? 0 : radius
-        color: m.look === "island" ? "#000000"
+        radius: m.curved ? Math.max(16, m.baseRadius) : m.r
+        topLeftRadius: m.curved && !(m.atTop ? m.first : m.last) || m.joined && (m.side === "left" || (m.atTop && m.first)) ? 0 : radius
+        topRightRadius: m.curved && !(m.atTop ? m.first : m.last) || m.joined && (m.side === "right" || (m.atTop && m.first)) ? 0 : radius
+        bottomLeftRadius: m.curved && !(m.atTop ? m.last : m.first) || m.joined && (m.side === "left" || (!m.atTop && m.first)) ? 0 : radius
+        bottomRightRadius: m.curved && !(m.atTop ? m.last : m.first) || m.joined && (m.side === "right" || (!m.atTop && m.first)) ? 0 : radius
+        color: m.curved ? m.frameColor : m.look === "island" ? "#000000"
              : m.look === "light" ? Qt.rgba(0.965, 0.96, 0.957, Math.max(m.pop, 0.9))
              : m.look === "solid" ? m.bgc(1)
              : m.look === "google" ? m.tonal(0.12)
@@ -121,6 +124,16 @@ Item {
         Behavior on radius { NumberAnimation { duration: 180 } }
         Behavior on color { ColorAnimation { duration: 180 } }
 
+        Rectangle {
+            visible: m.curved
+            anchors.fill: parent
+            anchors.leftMargin: 6
+            anchors.rightMargin: 6
+            anchors.topMargin: (m.atTop ? m.first : m.last) ? 6 : m.stackGap / 2
+            anchors.bottomMargin: (m.atTop ? m.last : m.first) ? 6 : m.stackGap / 2
+            radius: Math.min(22, Math.max(10, m.r))
+            color: m.lightText ? "#f6f5f4" : m.look === "island" ? "black" : m.look === "solid" ? m.bgc(1) : "#17ffffff"
+        }
         Rectangle {
             visible: m.look === "accent"
             width: 4; height: parent.height
