@@ -88,9 +88,13 @@ local function navigate(step, move, previewOnly, extend)
             -- Focus-only arrows stop at the edge. Moving a window extends it.
             if not target and not previewOnly and (step == 0 or move or (extend and step > 0)) then
                 target = highest + 1
-                table.insert(ids, step < 0 and i or i + 1, target)
-                order = ids
-                publish()
+                -- New IDs already sort last on this display. Avoid rewriting the
+                -- order file and waking every Dock while the swipe settles.
+                if not (extend and step > 0) then
+                    table.insert(ids, step < 0 and i or i + 1, target)
+                    order = ids
+                    publish()
+                end
             end
             break
         end

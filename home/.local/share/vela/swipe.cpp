@@ -45,7 +45,9 @@ struct Participant {
         if (const auto ws = ref.lock()) {
             ws->m_forceRendering = forced;
             ws->m_alpha->setValueAndWarp(1.F);
-            ws->m_renderOffset->setValueAndWarp(Vector2D(x, 0.0));
+            // Keep Hyprland's outgoing animation alive at the exact release position.
+            // Warping here runs its end callback before the slide has finished.
+            ws->m_renderOffset->setValue(Vector2D(x, 0.0));
             *ws->m_renderOffset = Vector2D(goal, 0.0);
         }
         ref.reset();
@@ -95,8 +97,10 @@ int finish(lua_State* L) {
         if (neighbor.ref.lock() == active) neighbor.settle(span + shift, 0);
         else {
             neighbor.restore();
-            active->m_renderOffset->setValueAndWarp(Vector2D(span + shift, 0.0));
-            *active->m_renderOffset = Vector2D{};
+            // The empty destination already showed the wallpaper throughout the drag.
+            // Do not start a second incoming slide/fade when the workspace is created.
+            active->m_alpha->setValueAndWarp(1.F);
+            active->m_renderOffset->setValueAndWarp(Vector2D{});
         }
     } else if (active == from) {
         origin.settle(shift, 0);

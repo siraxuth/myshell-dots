@@ -44,11 +44,19 @@ Item {
         return Services.Hypr.workspaces.values.filter(w => w.id > 0 && w.monitor === monitor)
             .map(w => w.id).sort((a,b) => rank(a)-rank(b))
     }
-    readonly property var spacesList: {
-        const start = Math.max(0, Math.min(localSpaces.length - windowSize,
-            localSpaces.indexOf(current) - Math.floor(windowSize / 2)))
-        return localSpaces.slice(start, start + windowSize)
+    // ActiveWorkspace can change one event before the new workspace is listed.
+    // Retain the previous scroll position until both agree.
+    readonly property int currentSlot: localSpaces.indexOf(current)
+    readonly property int visibleSlots: Math.min(windowSize, localSpaces.length)
+    property int firstSlot: 0
+    function alignSlots() {
+        if (currentSlot < 0) return
+        firstSlot = Math.max(0, Math.min(localSpaces.length - windowSize,
+            currentSlot - Math.floor(windowSize / 2)))
     }
+    onLocalSpacesChanged: Qt.callLater(alignSlots)
+    onCurrentSlotChanged: Qt.callLater(alignSlots)
+    onWindowSizeChanged: Qt.callLater(alignSlots)
     function focusLocal(id) {
         if (id === undefined || !localSpaces.includes(id)) return
         dock.dismissPanels()
@@ -96,26 +104,49 @@ Item {
         spacing: 2
         horizontalItemAlignment: Grid.AlignHCenter
         verticalItemAlignment: Grid.AlignVCenter
-        Repeater {
-            model: wing.spacesList
-            delegate: Rectangle {
-                id: space
-                required property int modelData
-                readonly property bool selected: wing.current === modelData
-                readonly property bool occupied: Services.Hypr.workspaces.values.some(w=>w.id === modelData && w.toplevels.values.length>0)
-                width: 28; height: 28; radius: 10
-                color: selected ? Look.accent : wsMouse.containsMouse ? "#38ffffff" : occupied ? "#14ffffff" : "transparent"
-                T {
-                    anchors.centerIn: parent
-                    text: wing.localSpaces.indexOf(space.modelData) + 1
-                    color: space.selected ? "#13131a" : space.occupied ? "#f4f4f9" : "#999dab"
-                    font.pixelSize: 13; font.bold: space.selected
+        Item {
+            id: viewport
+            visible: wing.spaces && wing.visibleSlots > 0
+            readonly property int length: Math.max(0, wing.visibleSlots * 30 - 2)
+            width: wing.vert ? 28 : length
+            height: wing.vert ? length : 28
+            clip: true
+            Item {
+                width: wing.vert ? 28 : wing.localSpaces.length * 30
+                height: wing.vert ? wing.localSpaces.length * 30 : 28
+                property real scroll: wing.firstSlot * 30
+                Behavior on scroll {
+                    enabled: wing.visible && !Look.lite
+                    NumberAnimation { duration: 185; easing.type: Easing.OutCubic }
                 }
-                MouseArea {
-                    id: wsMouse
-                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onClicked: wing.focusLocal(space.modelData)
-                    onWheel: e => wing.scrollLocal(e)
+                x: wing.vert ? 0 : -scroll
+                y: wing.vert ? -scroll : 0
+                Repeater {
+                    model: wing.localSpaces.length
+                    delegate: Rectangle {
+                        id: space
+                        required property int index
+                        readonly property int modelData: wing.localSpaces[index] ?? -1
+                        x: wing.vert ? 0 : index * 30
+                        y: wing.vert ? index * 30 : 0
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        readonly property bool selected: wing.current === modelData
+                        readonly property bool occupied: Services.Hypr.workspaces.values.some(w=>w.id === modelData && w.toplevels.values.length>0)
+                        width: 28; height: 28; radius: 10
+                        color: selected ? Look.accent : wsMouse.containsMouse ? "#38ffffff" : occupied ? "#14ffffff" : "transparent"
+                        T {
+                            anchors.centerIn: parent
+                            text: space.index + 1
+                            color: space.selected ? "#13131a" : space.occupied ? "#f4f4f9" : "#999dab"
+                            font.pixelSize: 13; font.bold: space.selected
+                        }
+                        MouseArea {
+                            id: wsMouse
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: wing.focusLocal(space.modelData)
+                            onWheel: e => wing.scrollLocal(e)
+                        }
+                    }
                 }
             }
         }
