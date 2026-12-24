@@ -54,8 +54,11 @@ struct Participant {
     }
 };
 Participant origin, neighbor;
+// Switching away from an empty workspace can drop its last compositor
+// reference during dispatch, before Lua calls finish(). Keep it through handoff.
+PHLWORKSPACE swipeOrigin;
 double shift = 0, span = 0;
-void reset() { neighbor.restore(); origin.restore(); }
+void reset() { neighbor.restore(); origin.restore(); swipeOrigin.reset(); }
 
 int preview(lua_State* L) {
     const auto from = luaL_checkinteger(L, 1);
@@ -81,14 +84,15 @@ int preview(lua_State* L) {
     shift = -span * std::min(1., std::abs(progress));
     if (next) neighbor.show(next, span + shift);
     else neighbor.restore();
-    origin.show(mon->m_activeWorkspace, shift);
+    swipeOrigin = mon->m_activeWorkspace;
+    origin.show(swipeOrigin, shift);
     g_pHyprRenderer->damageMonitor(mon);
     return 0;
 }
 
 int finish(lua_State* L) {
     const auto target = luaL_checkinteger(L, 1);
-    const auto from = origin.ref.lock();
+    const auto from = std::move(swipeOrigin);
     const auto mon = from ? from->m_monitor.lock() : nullptr;
     if (!mon || !mon->m_enabled || !mon->m_activeWorkspace) { reset(); return 0; }
     const auto active = mon->m_activeWorkspace;
