@@ -18,6 +18,8 @@ import qs.ported.modules.bar
 StyledWindow {
     id: root
 
+    // Stays fixed when the compositor moves this window off a removed output.
+    required property ShellScreen output
     readonly property var dockPanel: ShellState.componentsFor(screen)?.dockPanel
     readonly property alias shadowDashboard: shadowDashboard
     readonly property alias shadowHotCorner: shadowHotCorner
@@ -580,25 +582,25 @@ StyledWindow {
     }
 
     ShellState.ComponentRef {
-        screen: root.screen
+        screen: root.output
         slot: "rootWindow"
         component: root
     }
 
     ShellState.ComponentRef {
-        screen: root.screen
+        screen: root.output
         slot: "interactionWrapper"
         component: interactions
     }
 
     ShellState.ComponentRef {
-        screen: root.screen
+        screen: root.output
         slot: "bar"
         component: bar
     }
 
     ShellState.ComponentRef {
-        screen: root.screen
+        screen: root.output
         slot: "panels"
         component: panels
     }

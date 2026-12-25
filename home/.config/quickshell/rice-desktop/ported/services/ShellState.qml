@@ -84,16 +84,23 @@ Singleton {
     }
 
     component ComponentRef: QtObject {
+        // Pass the output the window was created for, not the window's live screen:
+        // a window on an unplugged output briefly moves to a remaining one and
+        // would replace, then clear, that output's own references.
         required property ShellScreen screen
         required property string slot
         required property var component
 
-        readonly property QtObject target: ShellState.componentsFor(screen)
+        readonly property QtObject target: screen ? ShellState.componentsFor(screen) : null
 
-        onTargetChanged: {
-            if (target)
+        function register(): void {
+            if (target && slot && component)
                 target[slot] = component;
         }
+
+        onTargetChanged: register()
+        onComponentChanged: register()
+        Component.onCompleted: register()
         Component.onDestruction: {
             if (target && target[slot] === component)
                 target[slot] = null;
